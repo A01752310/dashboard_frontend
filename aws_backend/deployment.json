@@ -1,0 +1,10 @@
+{
+  "region": "us-east-2",
+  "table": "ciberseguridad-telemetria",
+  "function": "ciberseguridad-telemetria",
+  "execution_role": "ciberseguridad-lambda",
+  "api_status": "blocked_missing_tag_permission",
+  "seed_run": "INTEGRACION-001",
+  "seed_data": "simulated",
+  "physical_integration": "pending"
+}
