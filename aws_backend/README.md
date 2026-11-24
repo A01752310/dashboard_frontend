@@ -1,6 +1,6 @@
 # Backend AWS del laboratorio IT/OT
 
-Estado: tabla y función desplegadas en `us-east-2`; integración API Gateway pendiente del permiso de etiquetado y de permisos sobre el API que se cree. El dashboard permanece en simulación por defecto. No se ha configurado un enlace desde OT ni desde el Historian.
+Estado: tabla y función desplegadas en `us-east-2`; API Gateway `rg4cpo9xo2` configurado con integración Lambda, etapa `lab` y tres rutas `AWS_IAM`. El endpoint permanece deshabilitado: su habilitación fue bloqueada por revisión automática y espera autorización explícita del propietario. El dashboard permanece en simulación por defecto. Hay un proxy AWS opcional de solo lectura, pendiente de validación HTTP real después de habilitar el endpoint. No se ha configurado un enlace desde OT ni desde el Historian.
 
 ## Recursos creados
 
@@ -16,7 +16,7 @@ Estos recursos pueden generar cargos por uso; no se promete gratuidad. No se cre
 - `GET /health`: estado de la aplicación; no verifica OT ni frescura de la telemetría.
 - `GET /telemetry?run_id=INTEGRACION-001&limit=50`: arreglo JSON compatible con el visor, descendente por timestamp y seq.
 - `POST /telemetry`: almacena una lectura validada. Solo las tres señales booleanas se conservan en variables; no acepta operaciones de control.
-- Las rutas HTTP deben configurarse con `AWS_IAM`; no se debe publicar un endpoint anónimo. Actualmente se prueba con invocación Lambda autenticada por IAM.
+- Las rutas HTTP deben configurarse con `AWS_IAM`; no se debe publicar un endpoint anónimo. La prueba completada usa invocación Lambda autenticada por IAM. La prueba por API Gateway todavía está pendiente de habilitar el endpoint.
 
 ## Modelo de datos de esta primera versión
 
@@ -46,12 +46,34 @@ python3 -m zipfile -c /tmp/itot-lambda.zip handler.py
 aws lambda update-function-code --function-name ciberseguridad-telemetria --zip-file fileb:///tmp/itot-lambda.zip --profile ciberseguridad --region us-east-2
 ```
 
+## Consulta desde React después de autorizar y habilitar el endpoint
+
+```sh
+npm run build
+python3 server.py --backend aws --aws-profile ciberseguridad --enable-api
+```
+
+Abrir `http://127.0.0.1:8080/?sim=0&run_id=INTEGRACION-001` en la misma computadora. El navegador consulta únicamente `/api/telemetry`; el servidor firma SigV4 usando la sesión temporal del perfil local. `client.py` entrega credenciales a curl por stdin, nunca por argumentos ni archivos. El proxy AWS solo escucha en loopback y exige un Host/Origin local para evitar que otro sitio aproveche la sesión.
+
+El backend indica `data_origin=simulated` para los datos de esta fase. El frontend conserva esa marca y muestra un banner de datos de prueba en AWS. Recibir una respuesta de la nube no equivale a recibir telemetría física del PLC.
+
+Diagnóstico por Terminal, únicamente después de habilitar el endpoint:
+
+```sh
+python3 aws_backend/client.py --profile ciberseguridad --run-id INTEGRACION-001
+```
+
+La sesión se renueva con `aws login --profile ciberseguridad` cuando expira. No se crearon claves permanentes. Durante el trabajo del agente, la renovación de la caché puede requerir ejecutar un comando AWS desde la Terminal del propietario.
+
+## Validación actual
+
+30 pruebas automatizadas (11 Node y 19 Python) y build React correctos. Incluyen el cliente firmado con credenciales ficticias, conservación de respuestas 403, ausencia de secretos en argumentos, control de Host/Origin del proxy y rutas de etapa nombrada. No se presenta una prueba mock como prueba HTTPS real.
+
 ## Pendientes
 
-1. Completar permisos de etiquetado al crear API Gateway.
-2. Crear el API deshabilitado, obtener su ID y limitar la política de gestión a ese ID.
-3. Configurar integración, rutas AWS_IAM, etapa y límites de tasa antes de habilitar el endpoint.
-4. Dar execute-api:Invoke solo para los métodos del proyecto.
-5. Conectar la consulta del frontend mediante un componente de servidor que firme SigV4, sin credenciales AWS en React.
-6. Incorporar el emisor IT y las pruebas físicas con autorización y acceso al montaje.
-7. Revisar retención de logs, separación de permisos lectura/ingesta y costes antes de uso prolongado.
+1. Obtener autorización explícita del propietario para habilitar el endpoint HTTPS accesible desde Internet, con las tres rutas protegidas por IAM.
+2. Probar solicitudes firmadas GET/POST y comprobar rechazo de consultas sin autenticar.
+3. Validar el recorrido HTTP local del dashboard al proxy y a la API.
+4. Incorporar el emisor IT y las pruebas físicas con autorización y acceso al montaje (AC-11).
+5. Incorporar un índice temporal antes de superar 1,000 registros por corrida; separar identidades de lectura e ingesta antes de un uso multiusuario.
+6. Revisar retención de logs y costes antes de uso prolongado. Los límites de tasa no son un presupuesto de gasto.

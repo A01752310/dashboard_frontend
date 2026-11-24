@@ -77,6 +77,11 @@ class BackendTests(unittest.TestCase):
             row=copy.deepcopy(FIXTURE[0]);row['seq']=seq
             backend.ingest(row)
         self.assertEqual(call(event('GET'))[0],422)
+    def test_named_stage_and_provenance(self):
+        call(event('POST',FIXTURE[0]))
+        e=event('GET');e['rawPath']='/lab/telemetry';e['requestContext']['stage']='lab'
+        status,rows=call(e)
+        self.assertEqual(status,200);self.assertEqual(rows[0]['data_origin'],'simulated')
     def test_invalid_body_and_unknown_route(self):
         e=event('POST');e['body']='not JSON'
         self.assertEqual(call(e)[0],400)

@@ -3,8 +3,21 @@
   "table": "ciberseguridad-telemetria",
   "function": "ciberseguridad-telemetria",
   "execution_role": "ciberseguridad-lambda",
-  "api_status": "blocked_missing_tag_permission",
+  "api_status": "configured_iam_endpoint_disabled_pending_owner_approval",
   "seed_run": "INTEGRACION-001",
   "seed_data": "simulated",
-  "physical_integration": "pending"
+  "physical_integration": "pending",
+  "api_id": "rg4cpo9xo2",
+  "api_endpoint": "https://rg4cpo9xo2.execute-api.us-east-2.amazonaws.com",
+  "stage": "lab",
+  "integration_id": "abibzlh",
+  "routes": {
+    "GET /health": "AWS_IAM",
+    "GET /telemetry": "AWS_IAM",
+    "POST /telemetry": "AWS_IAM"
+  },
+  "default_route_throttle": {
+    "rate": 2,
+    "burst": 5
+  }
 }

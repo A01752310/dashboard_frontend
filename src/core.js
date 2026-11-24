@@ -7,6 +7,7 @@ export function normalize(body) {
     const rows = body.filter(r => r && typeof r.run_id === 'string' && r.run_id.trim() && typeof r.source === 'string' && r.source.trim() && Number.isSafeInteger(r.seq) && r.seq >= 0 && r.variables && typeof r.variables === 'object' && !Array.isArray(r.variables));
     if (body.length && !rows.length) throw new Error('Error de contrato: ningún registro válido.');
     return rows.map(r => ({id: Number.isSafeInteger(r.id) ? r.id : null, run_id: r.run_id, source: r.source, seq: r.seq,
+      ...(r.data_origin === 'simulated' ? {data_origin: 'simulated'} : {}),
       timestamp: date(r.timestamp) !== null ? r.timestamp : null,
       received_at: date(r.received_at) !== null ? r.received_at : null,
       variables: Object.fromEntries(TAGS.map(tag => [tag, typeof r.variables[tag] === 'boolean' ? r.variables[tag] : null]))}));

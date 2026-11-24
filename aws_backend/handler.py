@@ -66,6 +66,7 @@ def normalize(record):
         'source': source, 'seq': seq, 'timestamp': timestamp(record.get('timestamp')),
         'received_at': timestamp(record['received_at']) if record.get('received_at') is not None else utc_now(),
         'variables': {tag: variables[tag] for tag in TAGS},
+        'data_origin': os.getenv('DATA_ORIGIN', 'simulated'),
         'cloud_received_at': utc_now()
     }
     if 'id' in record:
@@ -75,7 +76,9 @@ def normalize(record):
     return item
 
 def public_record(item):
-    return {key: item[key] for key in ('id', 'run_id', 'source', 'seq', 'timestamp', 'received_at', 'variables') if key in item}
+    result = {key: item[key] for key in ('id', 'run_id', 'source', 'seq', 'timestamp', 'received_at', 'variables') if key in item}
+    result['data_origin'] = item.get('data_origin', os.getenv('DATA_ORIGIN', 'simulated'))
+    return result
 
 def json_default(value):
     if isinstance(value, Decimal):
@@ -135,6 +138,9 @@ def handler(event, context):
             raise InvalidInput('invalid event')
         method = event.get('requestContext', {}).get('http', {}).get('method') or event.get('httpMethod')
         path = event.get('rawPath') or event.get('path')
+        stage = event.get('requestContext', {}).get('stage')
+        if stage and stage != '$default' and isinstance(path, str) and path.startswith('/' + stage + '/'):
+            path = path[len(stage) + 1:]
         if method == 'GET' and path == '/health':
             # Checks application liveness only; not physical OT or data freshness.
             return response(200, {'status': 'ok', 'backend': 'aws', 'table': TABLE_NAME, 'physical_integration': 'pending'})

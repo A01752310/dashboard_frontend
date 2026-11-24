@@ -34,7 +34,7 @@ El servidor escucha únicamente en loopback por defecto. El proxy de datos queda
 
 ## Integración posterior: Historian y AWS
 
-**AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway y la conexión del frontend siguen pendientes; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
+**AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway ya tiene rutas IAM y el servidor incluye un proxy AWS opcional. La habilitación del endpoint espera aprobación explícita y las pruebas HTTPS siguen pendientes; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
 
 `src/api.js` concentra el adaptador HTTP de solo lectura. El contrato de referencia sigue siendo el del Historian: un arreglo de registros con `id`, `run_id`, `source`, `seq`, `timestamp`, `received_at` y `variables`. Un futuro backend AWS deberá exponer ese contrato o incorporar una conversión explícita en el adaptador, junto con su autenticación. No existe un envío directo desde React a la base de datos.
 
