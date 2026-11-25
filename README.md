@@ -34,7 +34,7 @@ El servidor escucha únicamente en loopback por defecto. El proxy de datos queda
 
 ## Integración posterior: Historian y AWS
 
-**AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway ya tiene rutas IAM y el servidor incluye un proxy AWS opcional. La habilitación del endpoint espera aprobación explícita y las pruebas HTTPS siguen pendientes; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
+**AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway ya tiene rutas IAM y el servidor incluye un proxy AWS opcional. El endpoint fue habilitado con autorización del propietario y las pruebas HTTPS firmadas funcionan. Las consultas sin credenciales se rechazan; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
 
 `src/api.js` concentra el adaptador HTTP de solo lectura. El contrato de referencia sigue siendo el del Historian: un arreglo de registros con `id`, `run_id`, `source`, `seq`, `timestamp`, `received_at` y `variables`. Un futuro backend AWS deberá exponer ese contrato o incorporar una conversión explícita en el adaptador, junto con su autenticación. No existe un envío directo desde React a la base de datos.
 
@@ -104,3 +104,13 @@ Se ejecutaron 11 pruebas Node y 6 pruebas Python: contrato, transición, vacío,
 - `server.py`: servidor del build y proxy opcional.
 - `tests/`: pruebas sin hardware ni servicios externos.
 - [Handoff](HANDOFF_Dashboard_ITOT_2026-11-19.md), [fixture](fixtures/telemetry-INTEGRACION-001.json) y [arquitectura de referencia](Reto_ITOT_Arquitectura_Consolidada.md), conservados.
+
+## Abrir con los datos de prueba almacenados en AWS
+
+Con el build generado y una sesión válida del perfil `ciberseguridad`:
+
+```sh
+python3 server.py --backend aws --aws-profile ciberseguridad --enable-api
+```
+
+Abrir `http://127.0.0.1:8080/?sim=0&run_id=INTEGRACION-001`. Se consulta AWS mediante firma IAM en el servidor local; no se entregan credenciales a React. Los dos registros siguen siendo datos de prueba y el banner lo indica. La prueba física PLC/Historian sigue pendiente.

@@ -3,7 +3,7 @@
   "table": "ciberseguridad-telemetria",
   "function": "ciberseguridad-telemetria",
   "execution_role": "ciberseguridad-lambda",
-  "api_status": "configured_iam_endpoint_disabled_pending_owner_approval",
+  "api_status": "enabled_iam_https_verified",
   "seed_run": "INTEGRACION-001",
   "seed_data": "simulated",
   "physical_integration": "pending",
@@ -19,5 +19,16 @@
   "default_route_throttle": {
     "rate": 2,
     "burst": 5
+  },
+  "https_verified_at": "2026-11-25T00:04:26.243584+00:00",
+  "verification": {
+    "signed_health": 200,
+    "signed_telemetry": 200,
+    "signed_duplicate_ingestion": 200,
+    "unsigned_telemetry": 403,
+    "record_count": 2,
+    "local_proxy_handler_to_aws": 200,
+    "browser_visual_test": "pending",
+    "physical_integration": "pending"
   }
 }

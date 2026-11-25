@@ -1,6 +1,6 @@
 # Backend AWS del laboratorio IT/OT
 
-Estado: tabla y función desplegadas en `us-east-2`; API Gateway `rg4cpo9xo2` configurado con integración Lambda, etapa `lab` y tres rutas `AWS_IAM`. El endpoint permanece deshabilitado: su habilitación fue bloqueada por revisión automática y espera autorización explícita del propietario. El dashboard permanece en simulación por defecto. Hay un proxy AWS opcional de solo lectura, pendiente de validación HTTP real después de habilitar el endpoint. No se ha configurado un enlace desde OT ni desde el Historian.
+Estado: tabla y función desplegadas en `us-east-2`; API Gateway `rg4cpo9xo2` configurado con integración Lambda, etapa `lab` y tres rutas `AWS_IAM`. El endpoint está habilitado con autorización explícita del propietario. Se verificaron consultas HTTPS firmadas con respuesta 200 y rechazo 403 de la consulta sin autenticación. El dashboard permanece en simulación por defecto. Hay un proxy AWS opcional de solo lectura; su handler se verificó contra la API real sin abrir un socket local. Falta la revisión visual del navegador. No se ha configurado un enlace desde OT ni desde el Historian.
 
 ## Recursos creados
 
@@ -16,7 +16,7 @@ Estos recursos pueden generar cargos por uso; no se promete gratuidad. No se cre
 - `GET /health`: estado de la aplicación; no verifica OT ni frescura de la telemetría.
 - `GET /telemetry?run_id=INTEGRACION-001&limit=50`: arreglo JSON compatible con el visor, descendente por timestamp y seq.
 - `POST /telemetry`: almacena una lectura validada. Solo las tres señales booleanas se conservan en variables; no acepta operaciones de control.
-- Las rutas HTTP deben configurarse con `AWS_IAM`; no se debe publicar un endpoint anónimo. La prueba completada usa invocación Lambda autenticada por IAM. La prueba por API Gateway todavía está pendiente de habilitar el endpoint.
+- Las rutas HTTP deben configurarse con `AWS_IAM`; no se debe publicar un endpoint anónimo. La prueba completada usa invocación Lambda autenticada por IAM. También se verificó el recorrido real API Gateway→Lambda→DynamoDB mediante solicitudes HTTPS firmadas.
 
 ## Modelo de datos de esta primera versión
 
@@ -46,7 +46,7 @@ python3 -m zipfile -c /tmp/itot-lambda.zip handler.py
 aws lambda update-function-code --function-name ciberseguridad-telemetria --zip-file fileb:///tmp/itot-lambda.zip --profile ciberseguridad --region us-east-2
 ```
 
-## Consulta desde React después de autorizar y habilitar el endpoint
+## Consulta desde React
 
 ```sh
 npm run build
@@ -57,7 +57,7 @@ Abrir `http://127.0.0.1:8080/?sim=0&run_id=INTEGRACION-001` en la misma computad
 
 El backend indica `data_origin=simulated` para los datos de esta fase. El frontend conserva esa marca y muestra un banner de datos de prueba en AWS. Recibir una respuesta de la nube no equivale a recibir telemetría física del PLC.
 
-Diagnóstico por Terminal, únicamente después de habilitar el endpoint:
+Diagnóstico por Terminal:
 
 ```sh
 python3 aws_backend/client.py --profile ciberseguridad --run-id INTEGRACION-001
@@ -67,13 +67,13 @@ La sesión se renueva con `aws login --profile ciberseguridad` cuando expira. No
 
 ## Validación actual
 
-30 pruebas automatizadas (11 Node y 19 Python) y build React correctos. Incluyen el cliente firmado con credenciales ficticias, conservación de respuestas 403, ausencia de secretos en argumentos, control de Host/Origin del proxy y rutas de etapa nombrada. No se presenta una prueba mock como prueba HTTPS real.
+30 pruebas automatizadas (11 Node y 19 Python) y build React correctos. Incluyen el cliente firmado con credenciales ficticias, conservación de respuestas 403, ausencia de secretos en argumentos, control de Host/Origin del proxy y rutas de etapa nombrada. Además se completaron pruebas HTTPS reales: GET /health 200, GET /telemetry 200 con los dos registros, POST del fixture ya existente 200 duplicate y consulta sin credenciales 403. El handler del proxy local recuperó los mismos dos registros desde AWS. No se completó una prueba de navegador ni de socket HTTP local; las pruebas físicas siguen pendientes.
 
 ## Pendientes
 
-1. Obtener autorización explícita del propietario para habilitar el endpoint HTTPS accesible desde Internet, con las tres rutas protegidas por IAM.
-2. Probar solicitudes firmadas GET/POST y comprobar rechazo de consultas sin autenticar.
-3. Validar el recorrido HTTP local del dashboard al proxy y a la API.
+1. Habilitación autorizada y prueba HTTPS autenticada: completadas.
+2. Comprobación de rechazo sin autenticar y de duplicados: completadas.
+3. Validar visualmente el dashboard y el recorrido HTTP desde el navegador al servidor local.
 4. Incorporar el emisor IT y las pruebas físicas con autorización y acceso al montaje (AC-11).
 5. Incorporar un índice temporal antes de superar 1,000 registros por corrida; separar identidades de lectura e ingesta antes de un uso multiusuario.
 6. Revisar retención de logs y costes antes de uso prolongado. Los límites de tasa no son un presupuesto de gasto.
