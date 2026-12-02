@@ -44,6 +44,7 @@ test('age uses received_at, estimates on timestamp and reports clock skew',()=>{
  assert.equal(age(two,Date.parse(two.received_at)+2000),'2 s');
  assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'1 s (estimada)');
  assert.equal(age(two,0),'0 s · desfase de reloj');
+ assert.equal(age(two,Date.parse(two.received_at)-1000),'0 s');
 });
 const config={API_BASE:'/api',LIMIT:50,REQUEST_TIMEOUT_MS:100};
 const response=(body,status=200)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status});
