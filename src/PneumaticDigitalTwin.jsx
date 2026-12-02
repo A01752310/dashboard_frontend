@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { TAGS } from './core.js';
 import {
   POSE,
@@ -8,6 +8,37 @@ import {
   applyManualView,
   manualVariablesFrom,
 } from './twin/model.js';
+
+const Cell3D = lazy(() => import('./twin/Cell3D.jsx'));
+
+class Cell3DBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    this.props.onError?.(error?.message || 'falló la carga de la vista 3D');
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function describe3DFailure(reason) {
+  const text = String(reason || '');
+  if (/Failed to fetch dynamically imported module|dynamically imported module/i.test(text)) {
+    return 'no se pudo cargar el módulo 3D';
+  }
+  if (/contexto WebGL/i.test(text)) return 'se perdió el contexto WebGL';
+  if (/WebGL/i.test(text)) return 'WebGL no está disponible en este navegador';
+  return 'error al iniciar la vista 3D';
+}
 
 const TONES = {
   green: { background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', borderColor: '#059669', dot: '#10b981' },
@@ -102,11 +133,19 @@ function EmptyOverlay({ view }) {
 export default function PneumaticDigitalTwin({ view }) {
   const base = view || buildTwinView();
   const [manual, setManual] = useState(false);
+  const [viewMode, setViewMode] = useState('2d');
+  const [fallback3D, setFallback3D] = useState(null);
   const [manualVars, setManualVars] = useState({
     piston1_act: false,
     piston2_act: false,
     piston3_act: false,
   });
+
+  const handle3DFailure = React.useCallback((reason) => {
+    console.warn('[twin] Vista 3D no disponible:', reason);
+    setFallback3D(describe3DFailure(reason));
+    setViewMode('2d');
+  }, []);
 
   const display = manual ? applyManualView(base, manualVars) : base;
   const tone = TONES[toneFor(display)];
@@ -155,6 +194,8 @@ export default function PneumaticDigitalTwin({ view }) {
       data-twin-freshness={display.freshness.state}
       data-twin-provenance={display.provenance}
       data-twin-manual={manual ? '1' : '0'}
+      data-twin-view={viewMode}
+      data-twin-3d-fallback={fallback3D ? '1' : '0'}
     >
       <div style={styles.header}>
         <div>
@@ -195,6 +236,35 @@ export default function PneumaticDigitalTwin({ view }) {
         </div>
       </div>
 
+      <div style={styles.viewToolbar} role="group" aria-label="Vista del gemelo">
+        <span style={styles.viewLabel}>Vista</span>
+        <button
+          type="button"
+          data-testid="view-2d"
+          aria-pressed={viewMode === '2d'}
+          onClick={() => setViewMode('2d')}
+          style={{ ...styles.viewTab, ...(viewMode === '2d' ? styles.viewTabActive : {}) }}
+        >
+          2D · Esquema
+        </button>
+        <button
+          type="button"
+          data-testid="view-3d"
+          aria-pressed={viewMode === '3d'}
+          onClick={() => { setFallback3D(null); setViewMode('3d'); }}
+          style={{ ...styles.viewTab, ...(viewMode === '3d' ? styles.viewTabActive : {}) }}
+        >
+          3D · Celda
+        </button>
+        <span style={styles.viewHint}>La vista 3D carga Three.js solo al abrirla.</span>
+      </div>
+
+      {fallback3D && (
+        <div style={styles.fallbackNotice} role="status" data-testid="3d-fallback">
+          <strong>Vista 3D no disponible:</strong> {fallback3D}. Se mantiene el esquema SVG; la telemetría y el modo manual siguen activos.
+        </div>
+      )}
+
       {manual && (
         <div style={styles.manualBanner} role="status">
           <strong>PRUEBA MANUAL</strong>
@@ -211,8 +281,9 @@ export default function PneumaticDigitalTwin({ view }) {
         <div style={styles.readoutItem}><span>Recibido (Historian)</span><strong>{formatTime(display.freshness.receivedAt)}</strong></div>
       </div>
 
-      <div style={styles.svgContainer}>
-        <svg
+      {viewMode === '2d' ? (
+        <div style={styles.svgContainer} data-testid="twin-view-2d">
+          <svg
           viewBox="0 0 820 340"
           style={styles.svg}
           role="img"
@@ -367,7 +438,16 @@ export default function PneumaticDigitalTwin({ view }) {
 
           <EmptyOverlay view={display} />
         </svg>
-      </div>
+        </div>
+      ) : (
+        <div style={styles.svgContainer} data-testid="twin-view-3d">
+          <Cell3DBoundary onError={handle3DFailure}>
+            <Suspense fallback={<div style={styles.viewLoading} role="status">Cargando vista 3D y Three.js…</div>}>
+              <Cell3D view={display} onError={handle3DFailure} />
+            </Suspense>
+          </Cell3DBoundary>
+        </div>
+      )}
 
       <div style={styles.footerGrid}>
         {TAGS.map((tag, index) => {
@@ -525,8 +605,70 @@ const styles = {
     fontSize: '11px',
     color: '#94a3b8',
   },
+  viewToolbar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+    marginBottom: '10px',
+    padding: '6px 8px',
+    background: '#0f172a',
+    border: '1px solid #1e293b',
+    borderRadius: '8px',
+  },
+  viewLabel: {
+    fontSize: '10px',
+    textTransform: 'uppercase',
+    letterSpacing: '0.6px',
+    color: '#64748b',
+    marginRight: '2px',
+  },
+  viewTab: {
+    border: '1px solid #334155',
+    background: '#111c31',
+    color: '#cbd5e1',
+    borderRadius: '6px',
+    padding: '5px 9px',
+    fontSize: '11px',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  viewTabActive: {
+    background: '#0ea5e9',
+    borderColor: '#38bdf8',
+    color: '#082f49',
+  },
+  viewHint: {
+    fontSize: '10px',
+    color: '#64748b',
+    marginLeft: 'auto',
+  },
+  fallbackNotice: {
+    marginBottom: '10px',
+    padding: '7px 10px',
+    border: '1px solid rgba(245, 158, 11, 0.55)',
+    background: 'rgba(245, 158, 11, 0.12)',
+    color: '#fde68a',
+    borderRadius: '7px',
+    fontSize: '11px',
+    lineHeight: 1.45,
+  },
+  viewLoading: {
+    position: 'absolute',
+    inset: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: '#0f172a',
+    color: '#94a3b8',
+    fontSize: '12px',
+    fontFamily: 'monospace',
+  },
   svgContainer: {
     width: '100%',
+    position: 'relative',
+    aspectRatio: '820 / 340',
+    minHeight: '280px',
     overflow: 'hidden',
     borderRadius: '10px',
     border: '1px solid #1e293b',
