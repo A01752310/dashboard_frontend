@@ -3,3 +3,4 @@
 
 /* Keep operational labels legible at normal browser zoom. */
 .meta-label,.context-panel label,.context-panel strong{font-size:14px}.signal-top h3{font-size:16px}.signal-card code,.signal-bottom,.panel-heading p,.lane-name,.lane-caption,summary{font-size:14px}table{font-size:14px}.network-grid strong,.network-grid code{font-size:14px}
+.twin-section{margin-bottom:24px;scroll-margin-top:20px}
