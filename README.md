@@ -36,6 +36,8 @@ El servidor escucha únicamente en loopback por defecto. El proxy de datos queda
 
 **AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway ya tiene rutas IAM y el servidor incluye un proxy AWS opcional. El endpoint fue habilitado con autorización del propietario y las pruebas HTTPS firmadas funcionan. Las consultas sin credenciales se rechazan; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
 
+**Ingesta MQTT de prueba en AWS:** [CLOUD-05C pasó](docs/aws/CLOUD-05C.md) con un cliente de prueba del exportador. IoT Core invocó Lambda, DynamoDB guardó una fila y el cliente recibió `accepted` y `duplicate`. Consulta [el código y la configuración](aws_backend/cloud05b/README.md) y [la documentación técnica](docs/aws/Documentacion_Tecnica_AWS_Proyecto_IT_OT.docx). Sigue pendiente el recorrido con telemetría real del Historian y su visualización en el dashboard.
+
 `src/api.js` concentra el adaptador HTTP de solo lectura. El contrato de referencia sigue siendo el del Historian: un arreglo de registros con `id`, `run_id`, `source`, `seq`, `timestamp`, `received_at` y `variables`. Un futuro backend AWS deberá exponer ese contrato o incorporar una conversión explícita en el adaptador, junto con su autenticación. No existe un envío directo desde React a la base de datos.
 
 Para el montaje, una vez confirmada la ruta desde la laptop IT y sin modificar el Historian:

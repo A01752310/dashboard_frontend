@@ -1,5 +1,7 @@
 # Backend AWS del laboratorio IT/OT
 
+Este documento describe la API HTTP IAM que consulta el dashboard. La [ingesta MQTT de CLOUD-05C](cloud05b/README.md) usa una Lambda y una tabla de prueba propias.
+
 Estado: tabla y función desplegadas en `us-east-2`; API Gateway `rg4cpo9xo2` configurado con integración Lambda, etapa `lab` y tres rutas `AWS_IAM`. El endpoint está habilitado con autorización explícita del propietario. Se verificaron consultas HTTPS firmadas con respuesta 200 y rechazo 403 de la consulta sin autenticación. El dashboard permanece en simulación por defecto. Hay un proxy AWS opcional de solo lectura; su handler se verificó contra la API real sin abrir un socket local. Falta la revisión visual del navegador. No se ha configurado un enlace desde OT ni desde el Historian.
 
 ## Recursos creados

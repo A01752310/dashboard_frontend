@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://itot.local/contracts/historian-export-event-1.1.schema.json",
+  "title": "Historian Export Event v1.1",
+  "description": "Evento de exportacion de la copia de desarrollo del Historian. La identidad de origen se conserva en source_event_id; event_id incorpora la generacion de restauracion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "source_event_id",
+    "source_event_sha256",
+    "stream_id",
+    "restore_generation",
+    "cursor",
+    "legacy_id",
+    "run_id",
+    "source",
+    "seq",
+    "timestamp",
+    "timestamp_quality",
+    "received_at",
+    "accepted_at",
+    "environment",
+    "variables",
+    "raw_sha256",
+    "event_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "event_id": {
+      "type": "string",
+      "pattern": "^hist:[0-9a-fA-F-]{36}:[1-9][0-9]*:[1-9][0-9]*$"
+    },
+    "source_event_id": {
+      "type": "string",
+      "pattern": "^hist:[0-9a-fA-F-]{36}:[1-9][0-9]*$"
+    },
+    "source_event_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "stream_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "restore_generation": { "type": "integer", "minimum": 1 },
+    "cursor": { "type": "integer", "minimum": 1 },
+    "legacy_id": { "type": ["integer", "null"], "minimum": 1 },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "source": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "seq": { "type": "integer", "minimum": 1 },
+    "timestamp": { "type": ["string", "null"], "format": "date-time" },
+    "timestamp_quality": { "enum": ["plc", "suspect", "unknown", "historian"] },
+    "received_at": { "type": "string", "format": "date-time" },
+    "accepted_at": { "type": "string", "format": "date-time" },
+    "environment": { "enum": ["lab-real", "simulation", "test"] },
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["piston1_act", "piston2_act", "piston3_act"],
+      "properties": {
+        "piston1_act": { "type": "boolean" },
+        "piston2_act": { "type": "boolean" },
+        "piston3_act": { "type": "boolean" }
+      }
+    },
+    "raw_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "event_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

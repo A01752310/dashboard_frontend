@@ -1,0 +1,24 @@
+{
+  "cursor": 1,
+  "environment": "simulation",
+  "event_id": "hist:11111111-1111-4111-8111-111111111111:1:1",
+  "exported_at": "2026-11-27T00:00:00.200000Z",
+  "legacy_id": 42,
+  "payload_sha256": "1ef57249b3831d279d84dbb4b849b0e772f08660a276ba7c690c6244a150da2d",
+  "received_at": "2026-11-27T00:00:00.000000Z",
+  "restore_generation": 1,
+  "run_id": "SIM-001",
+  "schema_version": "1.1",
+  "seq": 42,
+  "source": "S7-1500",
+  "source_event_id": "hist:11111111-1111-4111-8111-111111111111:1",
+  "source_event_sha256": "ba20093c5d0bf871f78609b38d82797f6f60d4215ff581bbd5329db8372d629c",
+  "stream_id": "11111111-1111-4111-8111-111111111111",
+  "timestamp": "2026-11-26T23:48:00Z",
+  "timestamp_quality": "plc",
+  "variables": {
+    "piston1_act": true,
+    "piston2_act": false,
+    "piston3_act": true
+  }
+}

@@ -1,0 +1,6 @@
+/build/
+/.venv/
+*.pem
+*.key
+*.csr
+*.crt
