@@ -67,6 +67,16 @@ python3 aws_backend/client.py --profile ciberseguridad --run-id INTEGRACION-001
 
 La sesión se renueva con `aws login --profile ciberseguridad` cuando expira. No se crearon claves permanentes. Durante el trabajo del agente, la renovación de la caché puede requerir ejecutar un comando AWS desde la Terminal del propietario.
 
+## Ejecutar el proxy desde EC2
+
+Instala Boto3 en el entorno Python del servicio y asígnale a la instancia un perfil de EC2 con permiso `execute-api:Invoke` limitado a `GET /health` y `GET /telemetry` de la etapa `lab`. Conserva el proxy en loopback:
+
+```sh
+python3 server.py --backend aws --aws-instance-role --enable-api
+```
+
+Sirve el frontend desde el servidor web de EC2. Durante la fase pública, publica el build de simulación. Para el acceso a datos de AWS, habilita el reenvío a `/api/` en el servidor web únicamente para el acceso autorizado del equipo. El servicio usa las credenciales temporales del rol de la instancia.
+
 ## Validación actual
 
 30 pruebas automatizadas (11 Node y 19 Python) y build React correctos. Incluyen el cliente firmado con credenciales ficticias, conservación de respuestas 403, ausencia de secretos en argumentos, control de Host/Origin del proxy y rutas de etapa nombrada. Además se completaron pruebas HTTPS reales: GET /health 200, GET /telemetry 200 con los dos registros, POST del fixture ya existente 200 duplicate y consulta sin credenciales 403. El handler del proxy local recuperó los mismos dos registros desde AWS. No se completó una prueba de navegador ni de socket HTTP local; las pruebas físicas siguen pendientes.

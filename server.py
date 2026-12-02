@@ -117,7 +117,10 @@ if __name__ == '__main__':
     parser.add_argument('--web', default=str(ROOT / 'dist'))
     parser.add_argument('--enable-api', action='store_true', help='Enable the selected backend explicitly')
     parser.add_argument('--backend', choices=['historian', 'aws'], default='historian')
-    parser.add_argument('--aws-profile', default='ciberseguridad')
+    aws_credentials = parser.add_mutually_exclusive_group()
+    aws_credentials.add_argument('--aws-profile', default='ciberseguridad')
+    aws_credentials.add_argument('--aws-instance-role', dest='aws_profile', action='store_const', const=None,
+                                 help='Use temporary credentials from the attached EC2 role')
     args = parser.parse_args()
     if not (Path(args.web) / 'index.html').is_file():
         parser.error('React build missing. Run npm ci and npm run build first.')

@@ -1,4 +1,4 @@
-"""Signed API client: local AWS CLI session, no credentials in the browser.
+"""Signed API client using a local AWS CLI session or an EC2 instance role.
 
 Uses the system curl CA trust and SigV4. Credentials stay in process memory
 and curl's stdin configuration, never command arguments or project files.
@@ -23,9 +23,33 @@ class TelemetryClient:
         self._cached = None
         self._expires = 0
         self._credential_lock = threading.Lock()
+        self._instance_session = None
+
+    def _instance_credentials(self):
+        try:
+            if self._instance_session is None:
+                import boto3
+                self._instance_session = boto3.Session()
+            provider = self._instance_session.get_credentials()
+            if provider is None or provider.method != 'iam-role':
+                raise AwsClientError('EC2 instance role credentials unavailable')
+            credentials = provider.get_frozen_credentials()
+            if not credentials.token:
+                raise AwsClientError('EC2 role did not provide a temporary session')
+            return {
+                'AccessKeyId': credentials.access_key,
+                'SecretAccessKey': credentials.secret_key,
+                'SessionToken': credentials.token,
+            }
+        except AwsClientError:
+            raise
+        except Exception as error:
+            raise AwsClientError('Could not load EC2 instance role credentials') from error
 
     def _credentials(self):
         with self._credential_lock:
+            if self.profile is None:
+                return self._instance_credentials()
             if self._cached and time.time() < self._expires:
                 return self._cached
             try:
@@ -52,6 +76,8 @@ class TelemetryClient:
     def request(self, method, path, params=None, body=None):
         if (method, path) not in {('GET', '/health'), ('GET', '/telemetry'), ('POST', '/telemetry')}:
             raise ValueError('unsupported telemetry operation')
+        if self.profile is None and method != 'GET':
+            raise ValueError('the EC2 dashboard client is read-only')
         if params and (set(params) - {'limit', 'run_id'}):
             raise ValueError('unsupported parameter')
         creds = self._credentials()
