@@ -40,9 +40,9 @@ test('contract rejects wrappers; boolean strings are unknown, extra variables ig
  assert.deepEqual(Object.values(r.variables),[null,null,null]);
  assert.equal(normalize([{...one,timestamp:'bad',received_at:null}])[0].timestamp,null);
 });
-test('age uses received_at, estimates on timestamp and reports clock skew',()=>{
+test('age uses received_at and leaves freshness unknown without it',()=>{
  assert.equal(age(two,Date.parse(two.received_at)+2000),'2 s');
- assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'1 s (estimada)');
+ assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'Frescura desconocida');
  assert.equal(age(two,0),'0 s · desfase de reloj');
  assert.equal(age(two,Date.parse(two.received_at)-1000),'0 s');
 });

@@ -28,9 +28,9 @@ export const failure = (state, error) => ({...state, status: 'INTERRUMPIDA', err
 export const label = v => v === true ? 'Señal activa' : v === false ? 'Señal inactiva' : 'Sin lectura';
 export function age(record, now = Date.now()) {
     if (!record) return 'Sin lectura';
-    const received = date(record.received_at), stamp = received ?? date(record.timestamp);
-    if (stamp === null) return 'Sin fecha válida';
-    if (now < stamp) return stamp - now > 5000 ? '0 s · desfase de reloj' : '0 s';
-    const seconds = Math.floor((now - stamp) / 1000);
-    return `${seconds} s${received === null ? ' (estimada)' : ''}`;
-  }
+    const received = date(record.received_at);
+    if (received === null) return 'Frescura desconocida';
+    if (now < received) return received - now > 5000 ? '0 s · desfase de reloj' : '0 s';
+    const seconds = Math.floor((now - received) / 1000);
+    return `${seconds} s`;
+}
