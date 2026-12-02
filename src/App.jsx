@@ -1,5 +1,5 @@
 import React, {useState,useEffect} from 'react';
-import {TAGS,date,key,label,age} from './core.js';
+import {TAGS,date,key,label,age,liveReadingIsStale} from './core.js';
 import {CONFIG} from './config.js';
 import {useTelemetry} from './useTelemetry.js';
 import PneumaticDigitalTwin from './PneumaticDigitalTwin.jsx';
@@ -14,8 +14,10 @@ export default function App(){
   const state=useTelemetry({simulation,runId,replay});
   useEffect(()=>{if(simulation)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[simulation]);
   const last=state.rows.at(-1),sources=[...new Set(state.rows.map(r=>r.source))];
-  const isConnected=state.status!=='INTERRUMPIDA'&&state.status!=='CARGANDO';
-  const [statusName,statusStyle]={CARGANDO:['Esperando datos','waiting'],SIMULACION:['Datos simulados','simulation'],EN_LINEA:['En línea','online'],ESPERANDO:['Esperando datos','waiting'],SIN_DATOS_NUEVOS:['Esperando datos','waiting'],INTERRUMPIDA:['Consulta interrumpida','error']}[state.status];
+  const stale=liveReadingIsStale(last,now,CONFIG.STALE_MS);
+  const displayStatus=stale && state.status==='EN_LINEA' ? 'LECTURA_DESACTUALIZADA' : state.status;
+  const isConnected=displayStatus==='EN_LINEA'||displayStatus==='SIMULACION';
+  const [statusName,statusStyle]={CARGANDO:['Esperando datos','waiting'],SIMULACION:['Datos simulados','simulation'],EN_LINEA:['En línea','online'],ESPERANDO:['Esperando datos','waiting'],SIN_DATOS_NUEVOS:['Esperando datos','waiting'],LECTURA_DESACTUALIZADA:['Sin lecturas recientes','waiting'],INTERRUMPIDA:['Consulta interrumpida','error']}[displayStatus];
   const cloudTestData = !simulation && state.rows.some(r=>r.data_origin === 'simulated');
   function applyRun(e){e.preventDefault();const query=new URLSearchParams(location.search);query.set('run_id',draftRun.trim());query.set('sim',simulation?'1':'0');location.search=query.toString();}
   return <>

@@ -13,10 +13,12 @@ import re
 
 LOGGER = logging.getLogger(__name__)
 TABLE_NAME = os.getenv('TABLE_NAME', 'ciberseguridad-telemetria')
+LIVE_TABLE_NAME = os.getenv('LIVE_TABLE_NAME')
 TAGS = ('piston1_act', 'piston2_act', 'piston3_act')
 ID_PATTERN = re.compile(r'^[A-Za-z0-9_.-]{1,150}$')
 MAX_RUN_RECORDS = 1000
 _table = None
+_live_table = None
 
 class InvalidInput(ValueError):
     pass
@@ -30,6 +32,13 @@ def table():
         import boto3
         _table = boto3.resource('dynamodb').Table(TABLE_NAME)
     return _table
+
+def live_table():
+    global _live_table
+    if _live_table is None:
+        import boto3
+        _live_table = boto3.resource('dynamodb').Table(LIVE_TABLE_NAME)
+    return _live_table
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec='microseconds')
@@ -78,6 +87,8 @@ def normalize(record):
 def public_record(item):
     result = {key: item[key] for key in ('id', 'run_id', 'source', 'seq', 'timestamp', 'received_at', 'variables') if key in item}
     result['data_origin'] = item.get('data_origin', os.getenv('DATA_ORIGIN', 'simulated'))
+    if result['data_origin'] == 'live' and 'event_id' in item:
+        result['event_id'] = item['event_id']
     return result
 
 def json_default(value):
@@ -108,11 +119,26 @@ def ingest(record):
 def query_records(params):
     if set(params) - {'run_id', 'limit'}:
         raise InvalidInput('unsupported query parameter')
-    run_id = identifier(params.get('run_id') or os.getenv('DEFAULT_RUN_ID', 'INTEGRACION-001'), 'run_id')
+    run_id = params.get('run_id') or os.getenv('DEFAULT_RUN_ID', 'INTEGRACION-001')
+    if LIVE_TABLE_NAME:
+        if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128 or run_id.strip() != run_id:
+            raise InvalidInput('run_id must contain 1-128 characters without surrounding whitespace')
+    else:
+        run_id = identifier(run_id, 'run_id')
     raw_limit = params.get('limit', '50')
     if not isinstance(raw_limit, str) or not raw_limit.isdigit() or not 1 <= int(raw_limit) <= 50:
         raise InvalidInput('limit must be between 1 and 50')
     limit = int(raw_limit)
+    if LIVE_TABLE_NAME:
+        result = live_table().query(
+            KeyConditionExpression='#run = :run',
+            ExpressionAttributeNames={'#run': 'run_id'},
+            ExpressionAttributeValues={':run': run_id},
+            ConsistentRead=True,
+            ScanIndexForward=False,
+            Limit=limit,
+        )
+        return response(200, [public_record(item) for item in result.get('Items', [])])
     items = []
     cursor = None
     # Complete this small lab partition before sorting; never return misleading partial history.
@@ -143,7 +169,10 @@ def handler(event, context):
             path = path[len(stage) + 1:]
         if method == 'GET' and path == '/health':
             # Checks application liveness only; not physical OT or data freshness.
-            return response(200, {'status': 'ok', 'backend': 'aws', 'table': TABLE_NAME, 'physical_integration': 'pending'})
+            health = {'status': 'ok', 'backend': 'aws', 'table': TABLE_NAME, 'physical_integration': 'pending'}
+            if LIVE_TABLE_NAME:
+                health.update(table=LIVE_TABLE_NAME, telemetry_mode='live', physical_integration='unverified')
+            return response(200, health)
         if method == 'GET' and path == '/telemetry':
             return query_records(event.get('queryStringParameters') or {})
         if method == 'POST' and path == '/telemetry':
