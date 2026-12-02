@@ -31,8 +31,8 @@ test('AC-06: dedupe functional keys, preserve newest receipt, first tie',()=>{
  assert.equal(merge([], [one,{...one,source:'other'}]).length,2);
 });
 test('buffer sorts timestamps then seq and keeps 50 newest',()=>{
- const rows=Array.from({length:60},(_,i)=>({...one,seq:i,timestamp:new Date(Date.UTC(2026,0,1,0,0,i)).toISOString()}));
- const result=merge([],rows.reverse());assert.equal(result.length,50);assert.equal(result[0].seq,10);assert.equal(result.at(-1).seq,59);
+ const rows=Array.from({length:60},(_,i)=>({...one,seq:i+1,timestamp:new Date(Date.UTC(2026,0,1,0,0,i)).toISOString()}));
+ const result=merge([],rows.reverse());assert.equal(result.length,50);assert.equal(result[0].seq,11);assert.equal(result.at(-1).seq,60);
 });
 test('contract rejects wrappers; boolean strings are unknown, extra variables ignored',()=>{
  assert.throws(()=>normalize({records:fixture}));assert.throws(()=>normalize([null,1,{}]));
