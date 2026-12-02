@@ -1,12 +1,17 @@
 export const TAGS = ['piston1_act', 'piston2_act', 'piston3_act'];
 export const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null;
-export const key = r => JSON.stringify([r.run_id, r.source, r.seq]);
-export const compare = (a, b) => (date(a.timestamp) ?? -Infinity) - (date(b.timestamp) ?? -Infinity) || a.seq - b.seq || key(a).localeCompare(key(b));
+export const key = r => r.event_id ?? JSON.stringify([r.run_id, r.source, r.seq]);
+const recordTime = r => r.data_origin === 'live' ? r.received_at : r.timestamp;
+export const compare = (a, b) => (date(recordTime(a)) ?? -Infinity) - (date(recordTime(b)) ?? -Infinity)
+  || (a.data_origin === 'live' && b.data_origin === 'live' ? String(a.received_at).localeCompare(String(b.received_at)) : 0)
+  || a.seq - b.seq || key(a).localeCompare(key(b));
 export function normalize(body) {
     if (!Array.isArray(body)) throw new Error('Error de contrato: se esperaba un arreglo.');
     const rows = body.filter(r => r && typeof r.run_id === 'string' && r.run_id.trim() && typeof r.source === 'string' && r.source.trim() && Number.isSafeInteger(r.seq) && r.seq >= 0 && r.variables && typeof r.variables === 'object' && !Array.isArray(r.variables));
     if (body.length && !rows.length) throw new Error('Error de contrato: ningún registro válido.');
     return rows.map(r => ({id: Number.isSafeInteger(r.id) ? r.id : null, run_id: r.run_id, source: r.source, seq: r.seq,
+      ...(r.data_origin === 'simulated' ? {data_origin: 'simulated'} : {}),
+      ...(r.data_origin === 'live' && typeof r.event_id === 'string' && r.event_id ? {data_origin: 'live', event_id: r.event_id} : {}),
       timestamp: date(r.timestamp) !== null ? r.timestamp : null,
       received_at: date(r.received_at) !== null ? r.received_at : null,
       variables: Object.fromEntries(TAGS.map(tag => [tag, typeof r.variables[tag] === 'boolean' ? r.variables[tag] : null]))}));
@@ -26,6 +31,11 @@ export function success(state, incoming, now, sim = false, limit = 50) {
   }
 export const failure = (state, error) => ({...state, status: 'INTERRUMPIDA', error: String(error)});
 export const label = v => v === true ? 'Señal activa' : v === false ? 'Señal inactiva' : 'Sin lectura';
+export function liveReadingIsStale(record, now, staleMs) {
+    if (record?.data_origin !== 'live') return false;
+    const stamp = date(record.received_at);
+    return stamp === null || Math.abs(now - stamp) > staleMs;
+  }
 export function age(record, now = Date.now()) {
     if (!record) return 'Sin lectura';
     const received = date(record.received_at), stamp = received ?? date(record.timestamp);

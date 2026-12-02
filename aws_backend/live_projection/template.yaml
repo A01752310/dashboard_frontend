@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Read model for the IT/OT dashboard from validated DynamoDB inserts
+Parameters:
+  IngestStreamArn:
+    Type: String
+    Description: ARN of the ingestion table stream with NEW_IMAGE
+  ArtifactBucket:
+    Type: String
+    Description: S3 bucket in the deployment region
+  ArtifactKey:
+    Type: String
+    Description: Versioned S3 key of the projection Lambda ZIP
+  ApiExecutionRoleName:
+    Type: String
+    Description: Existing execution role name of the dashboard HTTP Lambda
+Resources:
+  LiveTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: run_id
+          AttributeType: S
+        - AttributeName: record_order
+          AttributeType: S
+      KeySchema:
+        - AttributeName: run_id
+          KeyType: HASH
+        - AttributeName: record_order
+          KeyType: RANGE
+  ProjectionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-projection'
+      RetentionInDays: 7
+  ProjectionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProjectHistorianReadings
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:DescribeStream
+                  - dynamodb:GetRecords
+                  - dynamodb:GetShardIterator
+                  - dynamodb:ListStreams
+                Resource: !Ref IngestStreamArn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt LiveTable.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt ProjectionLogs.Arn
+  Projection:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt ProjectionRole.Arn
+      Timeout: 20
+      LoggingConfig:
+        LogGroup: !Ref ProjectionLogs
+      Environment:
+        Variables:
+          LIVE_TABLE_NAME: !Ref LiveTable
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref ArtifactKey
+  ProjectionSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !Ref IngestStreamArn
+      FunctionName: !Ref Projection
+      StartingPosition: TRIM_HORIZON
+      BatchSize: 25
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+  DashboardReadPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-ReadProjectedTelemetry'
+      Roles: [!Ref ApiExecutionRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: dynamodb:Query
+            Resource: !GetAtt LiveTable.Arn
+Outputs:
+  LiveTableName:
+    Value: !Ref LiveTable
+  SourceMappingId:
+    Value: !Ref ProjectionSource

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://itot.local/contracts/export-checkpoint-1.1.schema.json",
+  "title": "Export Checkpoint v1.1",
+  "description": "Checkpoint local del exportador. Debe pertenecer al mismo stream_id y restore_generation que la pagina de origen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stream_id",
+    "restore_generation",
+    "cursor",
+    "last_event_id",
+    "prefix_sha256",
+    "state"
+  ],
+  "properties": {
+    "stream_id": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "restore_generation": { "type": ["integer", "null"], "minimum": 1 },
+    "cursor": { "type": "integer", "minimum": 0 },
+    "last_event_id": {
+      "type": ["string", "null"],
+      "pattern": "^hist:[0-9a-fA-F-]{36}:[1-9][0-9]*:[1-9][0-9]*$"
+    },
+    "prefix_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "state": { "enum": ["uninitialized", "active", "reconciliation_required"] }
+  }
+}

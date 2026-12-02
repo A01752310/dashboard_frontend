@@ -1,0 +1,19 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Application ACK candidate compatible with exporter; not yet approved",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["status","persisted_at"],
+  "properties":{
+    "event_id":{"type":"string"},
+    "payload_sha256":{},
+    "status":{"enum":["accepted","duplicate","conflict","invalid"]},
+    "persisted_at":{"type":"string","format":"date-time"},
+    "error":{"type":"string"}
+  },
+  "allOf":[
+    {"if":{"properties":{"status":{"enum":["accepted","duplicate","conflict"]}}},
+     "then":{"required":["event_id","payload_sha256"],"properties":{"event_id":{"type":"string","pattern":"^hist:[0-9a-f-]{36}:[1-9][0-9]*:[1-9][0-9]*$"},"payload_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}},"not":{"required":["error"]}}},
+    {"if":{"properties":{"status":{"const":"invalid"}}},"then":{"required":["error"]}}
+  ]
+}
