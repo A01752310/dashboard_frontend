@@ -368,6 +368,7 @@ function buildEquipment(equipment, materials, view) {
     },
   );
   label.position.set(0, (model.height || 1) + 0.38, 0);
+  label.visible = false;
   group.add(label);
 
   for (const port of equipment.ports) {
@@ -529,13 +530,14 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       const activeEquipment = currentStep?.equipmentId || null;
       const activeLink = currentStep?.linkId || null;
       const selected = selectedRef.current;
-      const key = `${stepRef.current}|${selected || ''}`;
+      const key = `${stepRef.current}|${selected || ''}|${focusRef.current}`;
       if (key === lastHighlightKey) return;
       lastHighlightKey = key;
 
       for (const item of linkVisuals.values()) {
         const active = item.link.id === activeLink;
-        const dim = activeLink && !active ? 0.35 : 1;
+        if (item.label) item.label.visible = active;
+        const dim = activeLink && !active ? 0.22 : 0.65;
         if (item.type === 'tube') {
           item.material.color.setHex(active ? 0x38bdf8 : item.baseColor);
           item.material.emissive.setHex(active ? 0x0284c7 : 0x000000);
@@ -553,6 +555,15 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         ring.visible = isSelected || isActive;
         ring.material.color.setHex(isActive ? 0x38bdf8 : 0xfbbf24);
         ring.material.opacity = isSelected ? 0.95 : 0.7;
+      }
+
+      // Rótulos de equipo: ocultos salvo el activo, el seleccionado o los de
+      // la terraza enfocada (lectura secundaria).
+      for (const [equipmentId, group] of equipmentGroups.entries()) {
+        const sprite = group.children.find((child) => child.isSprite);
+        if (!sprite) continue;
+        const inFocus = focusRef.current !== 'all' && group.userData.terraceId === focusRef.current;
+        sprite.visible = equipmentId === activeEquipment || equipmentId === selected || inFocus;
       }
 
       if (marker) {
@@ -584,28 +595,26 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       const boundsWidth = LAYOUT_BOUNDS.maxX - LAYOUT_BOUNDS.minX;
       const boundsDepth = LAYOUT_BOUNDS.maxZ - LAYOUT_BOUNDS.minZ;
 
-      scene.add(new HemisphereLight(0x93c5fd, 0x0f172a, 0.34));
-      const key = new DirectionalLight(0xf8fafc, 1.15);
+      scene.add(new HemisphereLight(0xbfd7ff, 0x0f172a, 0.46));
+      const key = new DirectionalLight(0xf8fafc, 1.05);
       key.position.set(9, 16, 12);
       scene.add(key);
-      const rim = new DirectionalLight(0x38bdf8, 0.42);
+      const rim = new DirectionalLight(0x38bdf8, 0.34);
       rim.position.set(-9, 7, -9);
       scene.add(rim);
-      scene.add(new AmbientLight(0x1e293b, 0.24));
+      scene.add(new AmbientLight(0x1e293b, 0.32));
+      // Relleno moderado: una sola luz suave en vez de cuatro PointLight por
+      // terraza, que saturaban la carga y lavaban el contraste de superficies.
+      const fill = new PointLight(0xcfe0ff, 18, 36, 1.6);
+      fill.position.set(4.6, 8.5, 10.5);
+      scene.add(fill);
 
       const materials = baseMaterials();
-
-      const ground = new Mesh(
-        new BoxGeometry(boundsWidth + 2.4, 0.2, boundsDepth + 2.4),
-        new MeshStandardMaterial({ color: 0x07101f, metalness: 0.12, roughness: 0.88 }),
-      );
-      ground.position.set(layoutCenterPoint.x, -0.16, layoutCenterPoint.z);
-      scene.add(ground);
 
       const grid = new GridHelper(Math.max(boundsWidth, boundsDepth) + 2, 32, 0x1e293b, 0x152033);
       grid.position.set(layoutCenterPoint.x, -0.02, layoutCenterPoint.z);
       grid.material.transparent = true;
-      grid.material.opacity = 0.3;
+      grid.material.opacity = 0.18;
       scene.add(grid);
 
       for (const terrace of TERRACES) {
@@ -614,9 +623,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           new MeshStandardMaterial({
             color: terrace.accent,
             emissive: terrace.accent,
-            emissiveIntensity: terrace.id === 'ot' ? 0.24 : 0.1,
-            metalness: 0.24,
-            roughness: 0.66,
+            emissiveIntensity: terrace.id === 'ot' ? 0.2 : 0.12,
+            metalness: 0.3,
+            roughness: 0.55,
           }),
         );
         slab.position.set(terrace.centerX, terrace.height - terrace.thickness / 2, terrace.centerZ);
@@ -627,7 +636,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           new MeshStandardMaterial({
             color: terrace.accent,
             emissive: terrace.accent,
-            emissiveIntensity: 0.06,
+            emissiveIntensity: 0.08,
             transparent: true,
             opacity: terrace.id === 'ot' ? 0.2 : 0.12,
             side: DoubleSide,
@@ -637,18 +646,53 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         deck.position.set(terrace.centerX, terrace.height + 0.004, terrace.centerZ);
         scene.add(deck);
 
+        const longLabel = terrace.label.length > 12;
         const terraceLabel = makeLabel(terrace.label, terrace.color, {
-          scale: terrace.id === 'ot' ? 2.7 : 2.2,
-          fontSize: 32,
-          background: 'rgba(8, 16, 31, 0.9)',
+          width: longLabel ? 640 : 288,
+          height: 80,
+          scale: longLabel ? 4.0 : 2.0,
+          fontSize: longLabel ? 48 : 54,
+          background: 'rgba(8, 16, 31, 0.92)',
         });
-        terraceLabel.position.set(terrace.centerX, terrace.height + 3.05, terrace.centerZ);
+        terraceLabel.position.set(terrace.centerX, terrace.height + 2.9, terrace.centerZ);
         scene.add(terraceLabel);
-
-        const terraceLight = new PointLight(terrace.light, terrace.lightIntensity, 26, 1.6);
-        terraceLight.position.set(terrace.centerX, terrace.height + 4.4, terrace.centerZ + 0.5);
-        scene.add(terraceLight);
       }
+
+      // Bastidor ligero que abarca los tres actuadores de OT: solo marco, sin
+      // paneles, y sin raycast para no interferir con el picking de equipos.
+      const rackMaterial = new MeshStandardMaterial({
+        color: 0x7c8ca3,
+        metalness: 0.45,
+        roughness: 0.5,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const rack = new Group();
+      const rackMinX = 0.72;
+      const rackMaxX = 1.98;
+      const rackMinZ = 3.42;
+      const rackMaxZ = 5.72;
+      const rackHeight = 2.02;
+      const post = 0.055;
+      for (const [px, pz] of [
+        [rackMinX, rackMinZ],
+        [rackMinX, rackMaxZ],
+        [rackMaxX, rackMinZ],
+        [rackMaxX, rackMaxZ],
+      ]) {
+        box(rack, [post, rackHeight, post], [px, rackHeight / 2, pz], rackMaterial);
+      }
+      for (const py of [rackHeight, 1.1]) {
+        box(rack, [rackMaxX - rackMinX, post, post], [(rackMinX + rackMaxX) / 2, py, rackMinZ], rackMaterial);
+        box(rack, [rackMaxX - rackMinX, post, post], [(rackMinX + rackMaxX) / 2, py, rackMaxZ], rackMaterial);
+        box(rack, [post, post, rackMaxZ - rackMinZ], [rackMinX, py, (rackMinZ + rackMaxZ) / 2], rackMaterial);
+        box(rack, [post, post, rackMaxZ - rackMinZ], [rackMaxX, py, (rackMinZ + rackMaxZ) / 2], rackMaterial);
+      }
+      rack.traverse((object) => {
+        object.raycast = () => {};
+      });
+      rack.userData = { rackKind: 'actuator-bay' };
+      scene.add(rack);
 
       for (const equipment of EQUIPMENT) {
         const pose = equipmentPose(equipment);
@@ -691,6 +735,8 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
             fontSize: 30,
             background: 'rgba(8, 16, 31, 0.72)',
           });
+          visual.label = label;
+          label.visible = false;
           const midpoint = visual.curve.getPoint(0.5);
           label.position.set(midpoint.x, midpoint.y + 0.32, midpoint.z);
           scene.add(label);
