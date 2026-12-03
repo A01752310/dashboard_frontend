@@ -41,6 +41,12 @@ function makeActuator({ axis, position, accent = 0x38bdf8 }) {
   rod.position.y = 2.05;
   group.add(rod);
 
+  // Casquillo del extremo: marca visualmente la carrera sin mover el vástago fuera del cilindro.
+  const rodTipMaterial = new MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
+  const rodTip = new Mesh(new CylinderGeometry(0.22, 0.22, 0.16, 20), rodTipMaterial);
+  rodTip.position.y = 2.8;
+  group.add(rodTip);
+
   const sensorMaterial = new MeshStandardMaterial({
     color: 0x334155,
     emissive: 0x000000,
@@ -70,6 +76,8 @@ function makeActuator({ axis, position, accent = 0x38bdf8 }) {
     bodyMaterial,
     rod,
     rodMaterial,
+    rodTip,
+    rodTipMaterial,
     sensorMaterial,
     glow,
     target: 0,
@@ -84,6 +92,7 @@ function applyPose(actuator, pose) {
   actuator.lastPose = pose;
   const unknown = pose === 'unknown';
   actuator.rod.visible = !unknown;
+  actuator.rodTip.visible = !unknown;
   actuator.rodMaterial.transparent = unknown;
   actuator.rodMaterial.opacity = unknown ? 0.25 : 1;
   actuator.rodMaterial.needsUpdate = true;
@@ -238,17 +247,24 @@ export default function Cell3D({ view, onError }) {
       };
       renderer.domElement.addEventListener('webglcontextlost', lostHandler, false);
 
-      const render = () => {
+      const render = (now = performance.now()) => {
         if (disposed) return;
         raf = requestAnimationFrame(render);
+        const delta = Math.min(Math.max((now - lastFrame) / 1000, 0), 0.05);
+        lastFrame = now;
         const currentView = viewRef.current;
         for (const [actuator, tag] of actuators) {
           applyPose(actuator, currentView?.pistons?.[tag] || 'unknown');
-          actuator.current += (actuator.target - actuator.current) * 0.12;
-          actuator.rod.position.y = 2.05 + actuator.current * 0.88;
+          // Amortiguación exponencial independiente de la frecuencia de refresco.
+          actuator.current += (actuator.target - actuator.current) * (1 - Math.exp(-5.5 * delta));
+          const rodScale = 0.65 + actuator.current * 0.93;
+          actuator.rod.scale.y = rodScale;
+          actuator.rod.position.y = 1.3 + 0.75 * rodScale;
+          actuator.rodTip.position.y = 1.3 + 1.5 * rodScale;
         }
         renderer.render(scene, camera);
       };
+      let lastFrame = performance.now();
       render();
     } catch {
       cleanup();

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { TAGS } from './core.js';
 import {
   POSE,
@@ -8,8 +8,26 @@ import {
   applyManualView,
   manualVariablesFrom,
 } from './twin/model.js';
+import {
+  EQUIPMENT,
+  EVIDENCE,
+  EVIDENCE_LABELS,
+  EVIDENCE_SHORT,
+  EVIDENCE_TONE,
+  STEPS,
+  equipmentById,
+  isLastStep,
+  linkById,
+  linksForEquipment,
+  nextStepIndex,
+  ROUTE_META,
+  ROUTE_LEGEND,
+  routeStatusForView,
+} from './twin/route.js';
+import Route2D from './twin/Route2D.jsx';
 
 const Cell3D = lazy(() => import('./twin/Cell3D.jsx'));
+const Route3D = lazy(() => import('./twin/Route3D.jsx'));
 
 class Cell3DBoundary extends React.Component {
   constructor(props) {
@@ -130,16 +148,190 @@ function EmptyOverlay({ view }) {
   );
 }
 
+function EvidenceBadge({ evidence, short = false }) {
+  const tone = EVIDENCE_TONE[evidence] || '#94a3b8';
+  return (
+    <span
+      style={{ ...styles.evidenceBadge, borderColor: `${tone}88`, color: tone, background: `${tone}14` }}
+      title={EVIDENCE_LABELS[evidence] || evidence}
+    >
+      <span style={{ ...styles.evidenceDot, backgroundColor: tone }} />
+      {short ? EVIDENCE_SHORT[evidence] || evidence : EVIDENCE_LABELS[evidence] || evidence}
+    </span>
+  );
+}
+
+function RouteEquipmentPanel({ equipment, onClose }) {
+  if (!equipment) return null;
+  const links = linksForEquipment(equipment.id);
+  return (
+    <aside style={styles.equipmentPanel} data-testid="route-equipment-panel" aria-live="polite">
+      <div style={styles.equipmentPanelTop}>
+        <div>
+          <span style={styles.equipmentKicker}>INSPECCIÓN DE EQUIPO</span>
+          <h4 style={styles.equipmentTitle}>{equipment.name}</h4>
+          <p style={styles.equipmentRole}>{equipment.role}</p>
+        </div>
+        <button type="button" onClick={onClose} style={styles.closeButton} aria-label="Cerrar inspección de equipo">
+          ×
+        </button>
+      </div>
+      <div style={styles.equipmentMeta}>
+        <EvidenceBadge evidence={equipment.evidence} />
+        <span style={styles.equipmentSource}>{equipment.source}</span>
+      </div>
+      <p style={styles.equipmentDetail}>{equipment.detail}</p>
+      <div style={styles.equipmentSection}>
+        <span style={styles.equipmentSectionTitle}>Interfaces representadas</span>
+        <div style={styles.portList}>
+          {equipment.ports.length === 0 ? (
+            <span style={styles.equipmentMuted}>Servicio lógico · sin puerto físico asignado en la demo.</span>
+          ) : (
+            equipment.ports.map((port) => (
+              <span key={port.id} style={styles.portChip} title={EVIDENCE_LABELS[port.evidence]}>
+                <span style={{ ...styles.portDot, backgroundColor: EVIDENCE_TONE[port.evidence] || '#94a3b8' }} />
+                {port.label} · {port.transport}
+              </span>
+            ))
+          )}
+        </div>
+      </div>
+      <div style={styles.equipmentSection}>
+        <span style={styles.equipmentSectionTitle}>Enlaces conectados</span>
+        <div style={styles.equipmentLinks}>
+          {links.map((link) => {
+            const otherId = link.from.equipmentId === equipment.id ? link.to.equipmentId : link.from.equipmentId;
+            const other = equipmentById(otherId);
+            return (
+              <div key={link.id} style={styles.equipmentLinkRow}>
+                <span style={{ ...styles.linkTypeDot, backgroundColor: link.type === 'logical' ? '#a78bfa' : link.portPending ? '#f59e0b' : '#64748b' }} />
+                <span style={styles.equipmentLinkText}>
+                  <strong>{other?.label || otherId}</strong> · {link.transport}
+                </span>
+                <EvidenceBadge evidence={link.evidence} short />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={styles.equipmentFacts}>
+        {equipment.facts.map((fact) => <span key={fact}>· {fact}</span>)}
+      </div>
+    </aside>
+  );
+}
+
+function RouteControls({
+  stepIndex,
+  playing,
+  focus,
+  onFocus,
+  onPlay,
+  onNext,
+  onReset,
+  onOverview,
+  onSelectEquipment,
+}) {
+  const current = STEPS[stepIndex] || STEPS[0];
+  const focusOptions = [
+    { id: 'all', label: 'General' },
+    { id: 'ot', label: 'OT' },
+    { id: 'idmz', label: 'IDMZ' },
+    { id: 'it', label: 'IT' },
+    { id: 'cloud', label: 'Cloud' },
+  ];
+  return (
+    <div style={styles.routeControls} data-testid="route-controls">
+      <div style={styles.routeControlsTop}>
+        <div style={styles.routeStepHeading}>
+          <span style={styles.routeKicker}>SEGUIR UN DATO</span>
+          <strong style={styles.routeStepTitle}>{current.title}</strong>
+          <span style={styles.routeStepCount}>Paso {stepIndex + 1} / {STEPS.length}</span>
+          <EvidenceBadge evidence={current.evidence} short />
+        </div>
+        <div style={styles.routeButtons}>
+          <button type="button" onClick={onPlay} style={{ ...styles.routeButton, ...(playing ? styles.routeButtonActive : {}) }} data-testid="route-play">
+            {playing ? 'Pausar' : 'Reproducir'}
+          </button>
+          <button type="button" onClick={onNext} style={styles.routeButton} disabled={isLastStep(stepIndex)} data-testid="route-next">
+            Siguiente
+          </button>
+          <button type="button" onClick={onReset} style={styles.routeButton} data-testid="route-reset">
+            Reiniciar
+          </button>
+          <button type="button" onClick={onOverview} style={styles.routeButtonPrimary} data-testid="route-overview">
+            Vista general
+          </button>
+        </div>
+      </div>
+      <p style={styles.routeAction}>{current.action}</p>
+      <p style={styles.routeDetail}>{current.detail}</p>
+      <div style={styles.routeToolRow}>
+        <span style={styles.routeToolLabel}>Enfoque</span>
+        {focusOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={focus === option.id}
+            onClick={() => onFocus?.(option.id)}
+            style={{ ...styles.routeFocusButton, ...(focus === option.id ? styles.routeFocusButtonActive : {}) }}
+            data-testid={`route-focus-${option.id}`}
+          >
+            {option.label}
+          </button>
+        ))}
+        <span style={styles.routeToolHint}>El enfoque no cambia el paso activo.</span>
+      </div>
+      <div style={styles.routeStepRail} role="group" aria-label="Saltos del recorrido">
+        {STEPS.map((step, index) => {
+          const equipment = equipmentById(step.equipmentId);
+          return (
+            <button
+              key={step.id}
+              type="button"
+              title={`${step.title} · ${equipment?.label || step.equipmentId}`}
+              aria-label={`Ir al paso ${index + 1}: ${step.title}`}
+              aria-pressed={index === stepIndex}
+              onClick={() => onSelectEquipment(step.equipmentId, index)}
+              style={{
+                ...styles.routeStepDot,
+                backgroundColor: index === stepIndex ? '#38bdf8' : index < stepIndex ? '#0e7490' : '#1e293b',
+                borderColor: index === stepIndex ? '#7dd3fc' : '#334155',
+              }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 export default function PneumaticDigitalTwin({ view }) {
   const base = view || buildTwinView();
   const [manual, setManual] = useState(false);
   const [viewMode, setViewMode] = useState('2d');
   const [fallback3D, setFallback3D] = useState(null);
+  const [routeFallback, setRouteFallback] = useState(null);
+  const [routeStep, setRouteStep] = useState(0);
+  const [routePlaying, setRoutePlaying] = useState(false);
+  const [routeSelected, setRouteSelected] = useState(null);
+  const [routeFocus, setRouteFocus] = useState('all');
   const [manualVars, setManualVars] = useState({
     piston1_act: false,
     piston2_act: false,
     piston3_act: false,
   });
+
+  useEffect(() => {
+    if (viewMode !== 'route' || !routePlaying) return undefined;
+    if (isLastStep(routeStep)) {
+      setRoutePlaying(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setRouteStep((current) => nextStepIndex(current));
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [viewMode, routePlaying, routeStep]);
 
   const handle3DFailure = React.useCallback((reason) => {
     console.warn('[twin] Vista 3D no disponible:', reason);
@@ -147,7 +339,44 @@ export default function PneumaticDigitalTwin({ view }) {
     setViewMode('2d');
   }, []);
 
+  const handleRouteFailure = React.useCallback((reason) => {
+    console.warn('[twin] Recorrido 3D no disponible:', reason);
+    setRouteFallback(describe3DFailure(reason));
+  }, []);
+
+  const openRoute = () => {
+    setFallback3D(null);
+    setRouteFallback(null);
+    setRoutePlaying(false);
+    setRouteStep(0);
+    setRouteSelected(null);
+    setRouteFocus('all');
+    setViewMode('route');
+  };
+
+  const closeRoute = () => {
+    setRoutePlaying(false);
+    setRouteFallback(null);
+    setRouteSelected(null);
+    setRouteFocus('all');
+    setViewMode('2d');
+  };
+
+  const selectRouteStep = (equipmentId, stepIndex) => {
+    setRouteStep(Math.max(0, Math.min(stepIndex, STEPS.length - 1)));
+    setRouteSelected(equipmentId || null);
+    setRoutePlaying(false);
+  };
+
+  const selectRouteEquipment = (equipmentId) => {
+    setRouteSelected((current) => (current === equipmentId ? null : equipmentId));
+  };
+
   const display = manual ? applyManualView(base, manualVars) : base;
+  const routeStatus = routeStatusForView(display);
+  const selectedEquipment = routeSelected ? equipmentById(routeSelected) : null;
+  const activeRouteStep = STEPS[routeStep] || STEPS[0];
+  const activeRouteLink = activeRouteStep?.linkId ? linkById(activeRouteStep.linkId) : null;
   const tone = TONES[toneFor(display)];
   const identity = display.identity;
   const identityText = manual
@@ -173,7 +402,7 @@ export default function PneumaticDigitalTwin({ view }) {
   }
 
   const transitionStyle = {
-    transition: 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), fill 0.25s ease, stroke 0.25s ease, opacity 0.25s ease',
+    transition: 'transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), fill 0.3s ease, stroke 0.3s ease, opacity 0.3s ease',
   };
 
   const p1 = display.pistons.piston1_act;
@@ -256,7 +485,18 @@ export default function PneumaticDigitalTwin({ view }) {
         >
           3D · Celda
         </button>
-        <span style={styles.viewHint}>La vista 3D carga Three.js solo al abrirla.</span>
+        <button
+          type="button"
+          data-testid="view-route"
+          aria-pressed={viewMode === 'route'}
+          onClick={openRoute}
+          style={{ ...styles.viewTab, ...(viewMode === 'route' ? styles.viewTabActive : {}) }}
+        >
+          Recorrido · 3D
+        </button>
+        <span style={styles.viewHint}>
+          {viewMode === 'route' ? 'Mapa funcional · Three.js bajo demanda' : 'La vista 3D carga Three.js solo al abrirla.'}
+        </span>
       </div>
 
       {fallback3D && (
@@ -280,6 +520,144 @@ export default function PneumaticDigitalTwin({ view }) {
         <div style={styles.readoutItem}><span>Identidad</span><strong>{identityText}</strong></div>
         <div style={styles.readoutItem}><span>Recibido (Historian)</span><strong>{formatTime(display.freshness.receivedAt)}</strong></div>
       </div>
+
+      {viewMode === 'route' && (
+        <section
+          style={styles.routeShell}
+          data-testid="twin-view-route"
+          data-twin-route-fallback={routeFallback ? '1' : '0'}
+          aria-label="Recorrido físico y lógico de la telemetría IT/OT"
+        >
+          <div style={styles.routeHeader}>
+            <div>
+              <span style={styles.routeKicker}>RECORRIDO FÍSICO Y LÓGICO</span>
+              <h4 style={styles.routeTitle}>{ROUTE_META.title}</h4>
+              <p style={styles.routeScope}>{ROUTE_META.scope}</p>
+            </div>
+            <div style={styles.routeHeaderBadges}>
+              <span style={{ ...styles.routeStatusBadge, color: routeStatus.tone, borderColor: `${routeStatus.tone}66` }}>
+                {routeStatus.label}
+              </span>
+              <span style={styles.routeModelBadge}>Modelo representativo</span>
+            </div>
+          </div>
+
+          <div style={styles.routeProvenance} data-testid="route-provenance">
+            <span><strong>Lectura:</strong> {routeStatus.label}</span>
+            {!manual && identity && (
+              <>
+                <span><strong>Run:</strong> {identity.runId ?? 'Sin run'}</span>
+                <span><strong>Source:</strong> {identity.source ?? 'Sin source'}</span>
+                <span><strong>Seq:</strong> {identity.seq ?? '—'}</span>
+              </>
+            )}
+            {manual && <span><strong>Procedencia:</strong> prueba manual de presentación</span>}
+            <span style={styles.routeProvenanceNote}>La animación ilustra el recorrido; no es una observación directa de cada salto.</span>
+          </div>
+
+          <RouteControls
+            stepIndex={routeStep}
+            playing={routePlaying}
+            focus={routeFocus}
+            onFocus={setRouteFocus}
+            onPlay={() => {
+              if (isLastStep(routeStep)) {
+                setRouteStep(0);
+                setRoutePlaying(true);
+              } else {
+                setRoutePlaying((current) => !current);
+              }
+            }}
+            onNext={() => {
+              setRoutePlaying(false);
+              setRouteStep((current) => nextStepIndex(current));
+            }}
+            onReset={() => {
+              setRoutePlaying(false);
+              setRouteStep(0);
+              setRouteSelected(null);
+              setRouteFocus('all');
+            }}
+            onOverview={() => {
+              setRoutePlaying(false);
+              setRouteStep(0);
+              setRouteSelected(null);
+              setRouteFocus('all');
+            }}
+            onSelectEquipment={selectRouteStep}
+          />
+
+          <div style={styles.routeStage}>
+            {routeFallback ? (
+              <Route2D
+                view={display}
+                stepIndex={routeStep}
+                selectedId={routeSelected}
+                focus={routeFocus}
+                onSelect={selectRouteEquipment}
+                onBack={() => {
+                  setRoutePlaying(false);
+                  setRouteStep(0);
+                  setRouteSelected(null);
+                }}
+              />
+            ) : (
+              <Cell3DBoundary onError={handleRouteFailure}>
+                <Suspense fallback={<div style={styles.viewLoading} role="status">Cargando recorrido 3D y Three.js…</div>}>
+                  <Route3D
+                    view={display}
+                    stepIndex={routeStep}
+                    selectedId={routeSelected}
+                    focus={routeFocus}
+                    onSelect={selectRouteEquipment}
+                    onError={handleRouteFailure}
+                  />
+                </Suspense>
+              </Cell3DBoundary>
+            )}
+          </div>
+
+          <RouteEquipmentPanel equipment={selectedEquipment} onClose={() => setRouteSelected(null)} />
+
+          {routeFallback && (
+            <div style={styles.fallbackNotice} role="status" data-testid="route-3d-fallback">
+              <strong>Recorrido 3D no disponible:</strong> {routeFallback}. Se muestra el mapa funcional 2D; la inspección, los saltos y la telemetría siguen activos.
+            </div>
+          )}
+
+          <div style={styles.routeEvidenceFooter}>
+            <div style={styles.routeLegend}>
+              {ROUTE_LEGEND.map((item) => (
+                <span key={item.type} style={styles.routeLegendItem} title={item.detail}>
+                  <span
+                    style={{
+                      ...styles.routeLegendLine,
+                      borderTopStyle: item.type === 'physical' ? 'solid' : 'dashed',
+                      borderTopColor: item.type === 'pending' ? '#f59e0b' : item.type === 'logical' ? '#a78bfa' : '#64748b',
+                    }}
+                  />
+                  <strong>{item.label}</strong>
+                  <span>{item.detail}</span>
+                </span>
+              ))}
+              {Object.entries(EVIDENCE_LABELS).map(([evidence, label]) => (
+                <span key={evidence} style={styles.routeLegendEvidence}>
+                  <span style={{ ...styles.evidenceDot, backgroundColor: EVIDENCE_TONE[evidence] }} />
+                  {label}
+                </span>
+              ))}
+            </div>
+            <p style={styles.routeFinePrint}>{ROUTE_META.note}</p>
+            <p style={styles.routeFinePrint}>
+              Alcance excluido: {ROUTE_META.outOfScope.join(' · ')}. Los puertos marcados «Por confirmar» no se presentan como cotejados.
+              El S7-1200 no se dibuja hasta confirmar referencia y función.
+            </p>
+            <p style={styles.routeFinePrint}>
+              Paso activo: {activeRouteStep.title} · {activeRouteLink ? `${activeRouteLink.transport} · ${EVIDENCE_LABELS[activeRouteLink.evidence] || activeRouteLink.evidence}` : 'equipo seleccionado'}.
+            </p>
+          </div>
+        </section>
+      )}
 
       {viewMode === '2d' ? (
         <div style={styles.svgContainer} data-testid="twin-view-2d">
@@ -334,10 +712,36 @@ export default function PneumaticDigitalTwin({ view }) {
               style={transitionStyle}
             />
 
-            <g style={{ ...transitionStyle, transform: `translateX(${p1 === POSE.EXTENDED ? 95 : 0}px)` }}>
-              <rect x="195" y="96" width="115" height="14" rx="2" fill="#cbd5e1" stroke={rod1.stroke} strokeDasharray={rod1.strokeDasharray} opacity={rod1.opacity} />
-              <rect x="305" y="90" width="14" height="26" rx="3" fill="#38bdf8" opacity={rod1.opacity} />
-            </g>
+            <rect
+              x="195"
+              y="96"
+              width="80"
+              height="14"
+              rx="2"
+              fill="#cbd5e1"
+              stroke={rod1.stroke}
+              strokeDasharray={rod1.strokeDasharray}
+              opacity={rod1.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p1 === POSE.EXTENDED ? 'scaleX(2.625)' : 'scaleX(1)',
+                transformBox: 'fill-box',
+                transformOrigin: 'left center',
+              }}
+            />
+            <rect
+              x="270"
+              y="90"
+              width="14"
+              height="26"
+              rx="3"
+              fill="#38bdf8"
+              opacity={rod1.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p1 === POSE.EXTENDED ? 'translateX(130px)' : 'translateX(0)',
+              }}
+            />
 
             <rect x="70" y="80" width="150" height="46" rx="4" fill="url(#cylinderMetal)" stroke="#475569" strokeWidth="2" />
             <rect x="64" y="76" width="14" height="54" rx="2" fill="#1e3a8a" />
@@ -374,10 +778,36 @@ export default function PneumaticDigitalTwin({ view }) {
               style={transitionStyle}
             />
 
-            <g style={{ ...transitionStyle, transform: `translateY(${p2 === POSE.EXTENDED ? 75 : 0}px)` }}>
-              <rect x="508" y="160" width="14" height="90" rx="2" fill="#cbd5e1" stroke={rod2.stroke} strokeDasharray={rod2.strokeDasharray} opacity={rod2.opacity} />
-              <rect x="501" y="244" width="28" height="12" rx="3" fill="#38bdf8" opacity={rod2.opacity} />
-            </g>
+            <rect
+              x="508"
+              y="160"
+              width="14"
+              height="60"
+              rx="2"
+              fill="#cbd5e1"
+              stroke={rod2.stroke}
+              strokeDasharray={rod2.strokeDasharray}
+              opacity={rod2.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p2 === POSE.EXTENDED ? 'scaleY(2.75)' : 'scaleY(1)',
+                transformBox: 'fill-box',
+                transformOrigin: 'center top',
+              }}
+            />
+            <rect
+              x="501"
+              y="214"
+              width="28"
+              height="12"
+              rx="3"
+              fill="#38bdf8"
+              opacity={rod2.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p2 === POSE.EXTENDED ? 'translateY(105px)' : 'translateY(0)',
+              }}
+            />
 
             <rect x="492" y="65" width="46" height="125" rx="4" fill="url(#cylinderMetalV)" stroke="#475569" strokeWidth="2" />
             <rect x="488" y="60" width="54" height="12" rx="2" fill="#1e3a8a" />
@@ -414,10 +844,36 @@ export default function PneumaticDigitalTwin({ view }) {
               style={transitionStyle}
             />
 
-            <g style={{ ...transitionStyle, transform: `translateY(${p3 === POSE.EXTENDED ? 75 : 0}px)` }}>
-              <rect x="698" y="160" width="14" height="90" rx="2" fill="#cbd5e1" stroke={rod3.stroke} strokeDasharray={rod3.strokeDasharray} opacity={rod3.opacity} />
-              <rect x="691" y="244" width="28" height="12" rx="3" fill="#38bdf8" opacity={rod3.opacity} />
-            </g>
+            <rect
+              x="698"
+              y="160"
+              width="14"
+              height="60"
+              rx="2"
+              fill="#cbd5e1"
+              stroke={rod3.stroke}
+              strokeDasharray={rod3.strokeDasharray}
+              opacity={rod3.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p3 === POSE.EXTENDED ? 'scaleY(2.75)' : 'scaleY(1)',
+                transformBox: 'fill-box',
+                transformOrigin: 'center top',
+              }}
+            />
+            <rect
+              x="691"
+              y="214"
+              width="28"
+              height="12"
+              rx="3"
+              fill="#38bdf8"
+              opacity={rod3.opacity}
+              style={{
+                ...transitionStyle,
+                transform: p3 === POSE.EXTENDED ? 'translateY(105px)' : 'translateY(0)',
+              }}
+            />
 
             <rect x="682" y="65" width="46" height="125" rx="4" fill="url(#cylinderMetalV)" stroke="#475569" strokeWidth="2" />
             <rect x="678" y="60" width="54" height="12" rx="2" fill="#1e3a8a" />
@@ -439,7 +895,7 @@ export default function PneumaticDigitalTwin({ view }) {
           <EmptyOverlay view={display} />
         </svg>
         </div>
-      ) : (
+      ) : viewMode === '3d' ? (
         <div style={styles.svgContainer} data-testid="twin-view-3d">
           <Cell3DBoundary onError={handle3DFailure}>
             <Suspense fallback={<div style={styles.viewLoading} role="status">Cargando vista 3D y Three.js…</div>}>
@@ -447,7 +903,7 @@ export default function PneumaticDigitalTwin({ view }) {
             </Suspense>
           </Cell3DBoundary>
         </div>
-      )}
+      ) : null}
 
       <div style={styles.footerGrid}>
         {TAGS.map((tag, index) => {
@@ -684,6 +1140,402 @@ const styles = {
     stroke: 'none',
     strokeWidth: 1,
     fill: 'none',
+  },
+  routeShell: {
+    marginBottom: '14px',
+    border: '1px solid #1e293b',
+    borderRadius: '12px',
+    background: '#08111f',
+    overflow: 'hidden',
+  },
+  routeHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: '12px',
+    flexWrap: 'wrap',
+    padding: '12px 14px',
+    borderBottom: '1px solid #1e293b',
+    background: 'linear-gradient(110deg, #0b1f33 0%, #08111f 58%, #111827 100%)',
+  },
+  routeKicker: {
+    display: 'block',
+    color: '#38bdf8',
+    fontSize: '9px',
+    fontWeight: 700,
+    letterSpacing: '0.12em',
+    fontFamily: 'monospace',
+  },
+  routeTitle: {
+    margin: '3px 0 2px',
+    color: '#e2e8f0',
+    fontSize: '17px',
+    lineHeight: 1.2,
+  },
+  routeScope: {
+    margin: 0,
+    color: '#94a3b8',
+    fontSize: '11px',
+  },
+  routeHeaderBadges: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    flexWrap: 'wrap',
+  },
+  routeStatusBadge: {
+    padding: '4px 8px',
+    borderRadius: '999px',
+    border: '1px solid',
+    fontSize: '10px',
+    fontWeight: 700,
+    background: 'rgba(8, 17, 31, 0.7)',
+  },
+  routeModelBadge: {
+    padding: '4px 8px',
+    borderRadius: '4px',
+    border: '1px solid #334155',
+    color: '#94a3b8',
+    fontSize: '9px',
+    fontFamily: 'monospace',
+    textTransform: 'uppercase',
+    letterSpacing: '0.04em',
+  },
+  routeProvenance: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    flexWrap: 'wrap',
+    padding: '7px 14px',
+    borderBottom: '1px solid #142033',
+    background: '#0b1424',
+    color: '#94a3b8',
+    fontSize: '10.5px',
+  },
+  routeProvenanceNote: {
+    marginLeft: 'auto',
+    color: '#64748b',
+    fontStyle: 'italic',
+  },
+  routeControls: {
+    padding: '11px 14px 9px',
+    borderBottom: '1px solid #142033',
+    background: '#0b1424',
+  },
+  routeControlsTop: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+    flexWrap: 'wrap',
+  },
+  routeStepHeading: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+    minWidth: 0,
+  },
+  routeStepTitle: {
+    color: '#f8fafc',
+    fontSize: '13px',
+  },
+  routeStepCount: {
+    color: '#64748b',
+    fontSize: '10px',
+    fontFamily: 'monospace',
+  },
+  routeButtons: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '5px',
+    flexWrap: 'wrap',
+  },
+  routeButton: {
+    border: '1px solid #334155',
+    background: '#111c31',
+    color: '#cbd5e1',
+    borderRadius: '5px',
+    padding: '5px 8px',
+    fontSize: '10.5px',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  routeButtonActive: {
+    background: '#0c4a6e',
+    borderColor: '#0ea5e9',
+    color: '#e0f2fe',
+  },
+  routeButtonPrimary: {
+    border: '1px solid #0ea5e9',
+    background: '#0ea5e9',
+    color: '#082f49',
+    borderRadius: '5px',
+    padding: '5px 8px',
+    fontSize: '10.5px',
+    fontWeight: 700,
+    cursor: 'pointer',
+  },
+  routeAction: {
+    margin: '6px 0 1px',
+    color: '#bae6fd',
+    fontSize: '12px',
+    lineHeight: 1.4,
+  },
+  routeDetail: {
+    margin: 0,
+    color: '#94a3b8',
+    fontSize: '11px',
+    lineHeight: 1.45,
+  },
+  routeStepRail: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    flexWrap: 'wrap',
+    marginTop: '8px',
+  },
+  routeToolRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    flexWrap: 'wrap',
+    marginTop: '7px',
+  },
+  routeToolLabel: {
+    color: '#64748b',
+    fontSize: '9px',
+    fontFamily: 'monospace',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+    marginRight: '2px',
+  },
+  routeFocusButton: {
+    border: '1px solid #334155',
+    background: '#0f172a',
+    color: '#94a3b8',
+    borderRadius: '4px',
+    padding: '2px 6px',
+    fontSize: '9.5px',
+    cursor: 'pointer',
+  },
+  routeFocusButtonActive: {
+    borderColor: '#38bdf8',
+    background: '#0c4a6e',
+    color: '#e0f2fe',
+  },
+  routeToolHint: {
+    color: '#475569',
+    fontSize: '9px',
+    marginLeft: '4px',
+  },
+  routeStepDot: {
+    width: '12px',
+    height: '12px',
+    borderRadius: '50%',
+    border: '1px solid',
+    padding: 0,
+    cursor: 'pointer',
+  },
+  routeStage: {
+    position: 'relative',
+    width: '100%',
+    minHeight: '600px',
+    background: '#08111f',
+  },
+  equipmentPanel: {
+    position: 'relative',
+    margin: '0 12px 10px',
+    zIndex: 5,
+    width: 'auto',
+    maxHeight: 'none',
+    overflow: 'visible',
+    border: '1px solid #334155',
+    borderRadius: '9px',
+    background: 'rgba(8, 17, 31, 0.96)',
+    boxShadow: '0 12px 28px rgba(0, 0, 0, 0.42)',
+    padding: '11px 12px',
+    color: '#cbd5e1',
+    textAlign: 'left',
+  },
+  equipmentPanelTop: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    gap: '8px',
+    alignItems: 'flex-start',
+  },
+  equipmentKicker: {
+    color: '#fbbf24',
+    fontSize: '8.5px',
+    fontFamily: 'monospace',
+    letterSpacing: '0.08em',
+  },
+  equipmentTitle: {
+    margin: '2px 0',
+    color: '#f8fafc',
+    fontSize: '15px',
+    lineHeight: 1.2,
+  },
+  equipmentRole: {
+    margin: 0,
+    color: '#94a3b8',
+    fontSize: '10.5px',
+    lineHeight: 1.3,
+  },
+  closeButton: {
+    border: '1px solid #334155',
+    background: '#111c31',
+    color: '#cbd5e1',
+    borderRadius: '5px',
+    width: '24px',
+    height: '24px',
+    cursor: 'pointer',
+    fontSize: '16px',
+    lineHeight: 1,
+  },
+  equipmentMeta: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '7px',
+    flexWrap: 'wrap',
+    margin: '8px 0 5px',
+  },
+  equipmentSource: {
+    fontSize: '9.5px',
+    color: '#64748b',
+  },
+  equipmentDetail: {
+    margin: '5px 0 8px',
+    fontSize: '10.5px',
+    color: '#cbd5e1',
+    lineHeight: 1.45,
+  },
+  equipmentSection: {
+    marginTop: '8px',
+  },
+  equipmentSectionTitle: {
+    display: 'block',
+    color: '#7dd3fc',
+    fontSize: '9px',
+    fontFamily: 'monospace',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+    marginBottom: '4px',
+  },
+  equipmentMuted: {
+    color: '#64748b',
+    fontSize: '10px',
+  },
+  portList: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '4px',
+  },
+  portChip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    border: '1px solid #334155',
+    borderRadius: '4px',
+    padding: '3px 5px',
+    color: '#cbd5e1',
+    background: '#0f172a',
+    fontSize: '9.5px',
+    fontFamily: 'monospace',
+  },
+  portDot: {
+    width: '5px',
+    height: '5px',
+    borderRadius: '50%',
+  },
+  equipmentLinks: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '3px',
+  },
+  equipmentLinkRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '5px',
+    fontSize: '10px',
+  },
+  linkTypeDot: {
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    flex: '0 0 auto',
+  },
+  equipmentLinkText: {
+    flex: 1,
+    minWidth: 0,
+    color: '#cbd5e1',
+  },
+  equipmentFacts: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
+    marginTop: '8px',
+    paddingTop: '7px',
+    borderTop: '1px solid #1e293b',
+    color: '#94a3b8',
+    fontSize: '9.5px',
+    lineHeight: 1.35,
+  },
+  evidenceBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    padding: '2px 5px',
+    border: '1px solid',
+    borderRadius: '999px',
+    fontSize: '9px',
+    fontWeight: 700,
+    whiteSpace: 'nowrap',
+  },
+  evidenceDot: {
+    display: 'inline-block',
+    width: '5px',
+    height: '5px',
+    borderRadius: '50%',
+    flex: '0 0 auto',
+  },
+  routeEvidenceFooter: {
+    padding: '9px 14px 12px',
+    borderTop: '1px solid #142033',
+    background: '#07101f',
+  },
+  routeLegend: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    flexWrap: 'wrap',
+    marginBottom: '6px',
+  },
+  routeLegendItem: {
+    display: 'inline-flex',
+    alignItems: 'baseline',
+    gap: '5px',
+    color: '#94a3b8',
+    fontSize: '9.5px',
+  },
+  routeLegendLine: {
+    width: '22px',
+    borderTopWidth: '2px',
+    height: 0,
+    alignSelf: 'center',
+  },
+  routeLegendEvidence: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    color: '#64748b',
+    fontSize: '9px',
+  },
+  routeFinePrint: {
+    margin: '3px 0 0',
+    color: '#64748b',
+    fontSize: '9.5px',
+    lineHeight: 1.45,
   },
   footerGrid: {
     display: 'grid',
