@@ -7,7 +7,7 @@ export const compare = (a, b) => (date(recordTime(a)) ?? -Infinity) - (date(reco
   || a.seq - b.seq || key(a).localeCompare(key(b));
 export function normalize(body) {
     if (!Array.isArray(body)) throw new Error('Error de contrato: se esperaba un arreglo.');
-    const rows = body.filter(r => r && typeof r.run_id === 'string' && r.run_id.trim() && typeof r.source === 'string' && r.source.trim() && Number.isSafeInteger(r.seq) && r.seq >= 0 && r.variables && typeof r.variables === 'object' && !Array.isArray(r.variables));
+    const rows = body.filter(r => r && typeof r.run_id === 'string' && r.run_id.trim() && typeof r.source === 'string' && r.source.trim() && Number.isSafeInteger(r.seq) && r.seq >= 1 && r.variables && typeof r.variables === 'object' && !Array.isArray(r.variables));
     if (body.length && !rows.length) throw new Error('Error de contrato: ningún registro válido.');
     return rows.map(r => ({id: Number.isSafeInteger(r.id) ? r.id : null, run_id: r.run_id, source: r.source, seq: r.seq,
       ...(r.data_origin === 'simulated' ? {data_origin: 'simulated'} : {}),
@@ -38,9 +38,9 @@ export function liveReadingIsStale(record, now, staleMs) {
   }
 export function age(record, now = Date.now()) {
     if (!record) return 'Sin lectura';
-    const received = date(record.received_at), stamp = received ?? date(record.timestamp);
-    if (stamp === null) return 'Sin fecha válida';
-    if (now < stamp) return '0 s · desfase de reloj';
-    const seconds = Math.floor((now - stamp) / 1000);
-    return `${seconds} s${received === null ? ' (estimada)' : ''}`;
-  }
+    const received = date(record.received_at);
+    if (received === null) return 'Frescura desconocida';
+    if (now < received) return received - now > 5000 ? '0 s · desfase de reloj' : '0 s';
+    const seconds = Math.floor((now - received) / 1000);
+    return `${seconds} s`;
+}

@@ -31,8 +31,8 @@ test('AC-06: dedupe functional keys, preserve newest receipt, first tie',()=>{
  assert.equal(merge([], [one,{...one,source:'other'}]).length,2);
 });
 test('buffer sorts timestamps then seq and keeps 50 newest',()=>{
- const rows=Array.from({length:60},(_,i)=>({...one,seq:i,timestamp:new Date(Date.UTC(2026,0,1,0,0,i)).toISOString()}));
- const result=merge([],rows.reverse());assert.equal(result.length,50);assert.equal(result[0].seq,10);assert.equal(result.at(-1).seq,59);
+ const rows=Array.from({length:60},(_,i)=>({...one,seq:i+1,timestamp:new Date(Date.UTC(2026,0,1,0,0,i)).toISOString()}));
+ const result=merge([],rows.reverse());assert.equal(result.length,50);assert.equal(result[0].seq,11);assert.equal(result.at(-1).seq,60);
 });
 test('contract rejects wrappers; boolean strings are unknown, extra variables ignored',()=>{
  assert.throws(()=>normalize({records:fixture}));assert.throws(()=>normalize([null,1,{}]));
@@ -40,10 +40,11 @@ test('contract rejects wrappers; boolean strings are unknown, extra variables ig
  assert.deepEqual(Object.values(r.variables),[null,null,null]);
  assert.equal(normalize([{...one,timestamp:'bad',received_at:null}])[0].timestamp,null);
 });
-test('age uses received_at, estimates on timestamp and reports clock skew',()=>{
+test('age uses received_at and leaves freshness unknown without it',()=>{
  assert.equal(age(two,Date.parse(two.received_at)+2000),'2 s');
- assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'1 s (estimada)');
+ assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'Frescura desconocida');
  assert.equal(age(two,0),'0 s · desfase de reloj');
+ assert.equal(age(two,Date.parse(two.received_at)-1000),'0 s');
 });
 test('live events use reception time and event identity, and become stale without new readings',()=>{
  const [first,next]=normalize([
