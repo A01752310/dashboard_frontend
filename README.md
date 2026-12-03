@@ -34,7 +34,11 @@ El servidor escucha únicamente en loopback por defecto. El proxy de datos queda
 
 ## Integración posterior: Historian y AWS
 
-**AWS todavía no se implementa en este repositorio.** No hay base de datos, tabla, API Gateway, Lambda, Cognito ni infraestructura AWS creada. No se eligió un servicio de base de datos. React es la visualización; el almacenamiento necesita un backend separado. Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
+**AWS tiene una primera implementación de laboratorio:** DynamoDB y Lambda desplegados, con dos lecturas simuladas verificadas. API Gateway ya tiene rutas IAM y el servidor incluye un proxy AWS opcional. El endpoint fue habilitado con autorización del propietario y las pruebas HTTPS firmadas funcionan. Las consultas sin credenciales se rechazan; Cognito no se implementó. Consulta [el estado y límites del backend AWS](aws_backend/README.md). Las credenciales y los secretos de AWS no deben incluirse en React ni en variables `VITE_*`.
+
+**Ingesta MQTT de prueba en AWS:** [CLOUD-05C pasó](docs/aws/CLOUD-05C.md) con un cliente de prueba del exportador. IoT Core invocó Lambda, DynamoDB guardó una fila y el cliente recibió `accepted` y `duplicate`. Consulta [el código y la configuración](aws_backend/cloud05b/README.md) y [la documentación técnica](docs/aws/Documentacion_Tecnica_AWS_Proyecto_IT_OT.docx). Sigue pendiente el recorrido con telemetría real del Historian y su visualización en el dashboard.
+
+Para completar ese recorrido, el [puente de telemetría en vivo](aws_backend/live_projection/README.md) proyecta los eventos del Historian a una tabla de lectura que consulta la API del dashboard.
 
 `src/api.js` concentra el adaptador HTTP de solo lectura. El contrato de referencia sigue siendo el del Historian: un arreglo de registros con `id`, `run_id`, `source`, `seq`, `timestamp`, `received_at` y `variables`. Un futuro backend AWS deberá exponer ese contrato o incorporar una conversión explícita en el adaptador, junto con su autenticación. No existe un envío directo desde React a la base de datos.
 
@@ -66,7 +70,7 @@ El navegador consulta `/api/telemetry` en su propio origen; el proxy consulta al
 | Historian | `192.168.20.20` | Futuro origen HTTP, puerto 8081; proxy deshabilitado por defecto. |
 | IT, VLAN 20 | `192.168.20.1` | Interfaz de red destino, no la laptop. El cliente documentado es `.20.10`. |
 
-La interfaz muestra estas referencias y sus pendientes en “Recorrido de la telemetría”. Ninguna dirección ni estado visible se presenta como conectividad verificada. Los documentos anteriores proponían OPC UA/InfluxDB; el handoff actual utiliza MQTT, SQLite e Historian HTTP. La futura decisión AWS sigue abierta.
+La interfaz muestra estas referencias y sus pendientes en “Recorrido de la telemetría”. Ninguna dirección ni estado visible se presenta como conectividad verificada. Los documentos anteriores proponían OPC UA/InfluxDB; el handoff actual utiliza MQTT, SQLite e Historian HTTP. La primera etapa AWS utiliza DynamoDB y Lambda; su integración HTTP y la conexión con el montaje siguen pendientes.
 
 ## Contrato y comportamiento
 
@@ -104,3 +108,13 @@ Se ejecutaron 11 pruebas Node y 6 pruebas Python: contrato, transición, vacío,
 - `server.py`: servidor del build y proxy opcional.
 - `tests/`: pruebas sin hardware ni servicios externos.
 - [Handoff](HANDOFF_Dashboard_ITOT_2026-11-19.md), [fixture](fixtures/telemetry-INTEGRACION-001.json) y [arquitectura de referencia](Reto_ITOT_Arquitectura_Consolidada.md), conservados.
+
+## Abrir con los datos de prueba almacenados en AWS
+
+Con el build generado y una sesión válida del perfil `ciberseguridad`:
+
+```sh
+python3 server.py --backend aws --aws-profile ciberseguridad --enable-api
+```
+
+Abrir `http://127.0.0.1:8080/?sim=0&run_id=INTEGRACION-001`. Se consulta AWS mediante firma IAM en el servidor local; no se entregan credenciales a React. Los dos registros siguen siendo datos de prueba y el banner lo indica. La prueba física PLC/Historian sigue pendiente.

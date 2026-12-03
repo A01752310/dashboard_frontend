@@ -1,0 +1,1 @@
+24f6bc0b202f150bb2a4d36cda062ad343f7d33c2d7affd5338e6d22343f1e9d  lambda-candidate-python313-arm64.zip

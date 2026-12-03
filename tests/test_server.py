@@ -52,6 +52,20 @@ class HandlerTests(unittest.TestCase):
         self.assertNotIn('Authorization',req.headers)
         self.assertEqual(timeout,3)
         return reply
+    def test_aws_local_origin_and_signed_forwarding(self):
+        h=object.__new__(module.Handler)
+        h.path='/api/telemetry?limit=50&run_id=INTEGRACION-001'
+        h.headers={'Host':'127.0.0.1:8080','Origin':'http://127.0.0.1:8080'}
+        requests=[]
+        def signed(method,path,query):
+            requests.append((method,path,query));return 200,[]
+        h.server=SimpleNamespace(enable_api=True,backend='aws',server_port=8080,aws_client=SimpleNamespace(request=signed))
+        result={};h.send=lambda code,body,*a: result.update(code=code,body=body)
+        h.do_GET();self.assertEqual(result['code'],200)
+        self.assertEqual(requests,[('GET','/telemetry',{'limit':'50','run_id':'INTEGRACION-001'})])
+        h.headers={'Host':'evil.example:8080'};h.do_GET();self.assertEqual(result['code'],403)
+        h.headers={'Host':'127.0.0.1:8080','Origin':'https://evil.example'};h.do_GET();self.assertEqual(result['code'],403)
+        self.assertEqual(len(requests),1)
     def test_upstream_failure_maps_to_502(self):
         opener=SimpleNamespace(open=lambda *a,**kw: (_ for _ in ()).throw(URLError('offline')))
         with patch.object(module,'build_opener',return_value=opener):

@@ -1,0 +1,41 @@
+{
+  "algorithm": "SHA-256 over UTF-8 bytes of json.dumps(value, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False, allow_nan=False); lowercase hexadecimal output",
+  "test_derivation": {
+    "cloud_fixture_vector": {
+      "basis": "contracts/fixtures/valid/full.json; source builders and exporter.contracts.build_cloud_event",
+      "cursor": 1,
+      "payload_sha256": "1ef57249b3831d279d84dbb4b849b0e772f08660a276ba7c690c6244a150da2d",
+      "prefix_sha256_single_hash": "b830d092733622567affc7fee2e176e0b8598ae5e9f98414e9d4a543a779a092",
+      "projected_event_sha256": "f87b96f5d55752b1ed621f4ec4f1cdadfd61cfd702fe61751a5ebb750fde0104",
+      "raw_sha256_not_in_cloud": "a3cd76ecd4d43b17fb76532f12587c0d30eed21e741898c9f0599b93879ccee1",
+      "restore_generation": 1,
+      "source_event_sha256": "ba20093c5d0bf871f78609b38d82797f6f60d4215ff581bbd5329db8372d629c",
+      "stream_id": "11111111-1111-4111-8111-111111111111",
+      "test_references": [
+        "tests/test_contracts.py::ContractIntegrityTests.test_tampered_cloud_event_is_rejected",
+        "tests/test_cloud03_exporter.py (prefix_sha256 check around lines 347-368)"
+      ]
+    },
+    "key_order_vector": {
+      "canonical_utf8": "{\"a\":2,\"b\":1,\"c\":[true,null]}",
+      "input_left": {
+        "a": 2,
+        "b": 1,
+        "c": [
+          true,
+          null
+        ]
+      },
+      "input_right": {
+        "a": 2,
+        "b": 1,
+        "c": [
+          true,
+          null
+        ]
+      },
+      "sha256": "a13b5f72876dfa01d56b6251ba0dac1d4b8eaa52eb78f60750f346622155bbc8",
+      "test": "tests/test_contracts.py::ContractIntegrityTests.test_canonical_hash_is_order_independent"
+    }
+  }
+}

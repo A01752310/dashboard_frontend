@@ -1,0 +1,34 @@
+{
+  "region": "us-east-2",
+  "table": "ciberseguridad-telemetria",
+  "function": "ciberseguridad-telemetria",
+  "execution_role": "ciberseguridad-lambda",
+  "api_status": "enabled_iam_https_verified",
+  "seed_run": "INTEGRACION-001",
+  "seed_data": "simulated",
+  "physical_integration": "pending",
+  "api_id": "rg4cpo9xo2",
+  "api_endpoint": "https://rg4cpo9xo2.execute-api.us-east-2.amazonaws.com",
+  "stage": "lab",
+  "integration_id": "abibzlh",
+  "routes": {
+    "GET /health": "AWS_IAM",
+    "GET /telemetry": "AWS_IAM",
+    "POST /telemetry": "AWS_IAM"
+  },
+  "default_route_throttle": {
+    "rate": 2,
+    "burst": 5
+  },
+  "https_verified_at": "2026-11-25T00:04:26.243584+00:00",
+  "verification": {
+    "signed_health": 200,
+    "signed_telemetry": 200,
+    "signed_duplicate_ingestion": 200,
+    "unsigned_telemetry": 403,
+    "record_count": 2,
+    "local_proxy_handler_to_aws": 200,
+    "browser_visual_test": "pending",
+    "physical_integration": "pending"
+  }
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {normalize,merge,initial,success,failure,label,age} from '../src/core.js';
+import {normalize,merge,initial,success,failure,label,age,liveReadingIsStale} from '../src/core.js';
 import {createTelemetryClient} from '../src/api.js';
 const fixture=JSON.parse(fs.readFileSync(new URL('../fixtures/telemetry-INTEGRACION-001.json',import.meta.url)));
 const [two,one]=normalize(fixture);
@@ -45,6 +45,18 @@ test('age uses received_at and leaves freshness unknown without it',()=>{
  assert.equal(age({...two,received_at:null},Date.parse(two.timestamp)+1000),'Frescura desconocida');
  assert.equal(age(two,0),'0 s · desfase de reloj');
  assert.equal(age(two,Date.parse(two.received_at)-1000),'0 s');
+});
+test('live events use reception time and event identity, and become stale without new readings',()=>{
+ const [first,next]=normalize([
+   {...two,data_origin:'live',event_id:'first'},
+   {...two,data_origin:'live',event_id:'next',timestamp:null,received_at:'2026-11-19T21:40:06.412000+00:00'},
+ ]);
+ const rows=merge([first], [next,first]);
+ assert.deepEqual(rows.map(row=>row.event_id),['first','next']);
+ const received=Date.parse(next.received_at);
+ assert.equal(liveReadingIsStale(rows.at(-1),received+9000,10000),false);
+ assert.equal(liveReadingIsStale(rows.at(-1),received+11000,10000),true);
+ assert.equal(liveReadingIsStale(two,received+11000,10000),false);
 });
 const config={API_BASE:'/api',LIMIT:50,REQUEST_TIMEOUT_MS:100};
 const response=(body,status=200)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status});
