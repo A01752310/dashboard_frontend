@@ -793,13 +793,26 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         }
       };
 
+      // F1: encuadra midiendo en una copia de la cámara, sin tocar pose ni zoom vivos.
+      const measureFrustum = (width, height) => {
+        if (!camera.isOrthographicCamera) {
+          fitIsometricCamera(camera, width, height);
+          return;
+        }
+        const probe = camera.clone();
+        fitIsometricCamera(probe, width, height);
+        camera.left = probe.left;
+        camera.right = probe.right;
+        camera.top = probe.top;
+        camera.bottom = probe.bottom;
+        camera.updateProjectionMatrix();
+      };
+
       const resize = () => {
         const width = host.clientWidth || 800;
         const height = host.clientHeight || 520;
         renderer.setSize(width, height, false);
-        fitIsometricCamera(camera, width, height);
-        camera.zoom = currentZoom;
-        camera.updateProjectionMatrix();
+        measureFrustum(width, height);
       };
       resizeHandler = resize;
       if (typeof ResizeObserver !== 'undefined') {
@@ -811,7 +824,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       resize();
 
       apiRef.current = { applyFocus };
-      if (focusRef.current && focusRef.current !== 'all') applyFocus(focusRef.current);
+      applyFocus(focusRef.current || 'all');
 
       lostHandler = (event) => {
         event.preventDefault();
@@ -822,21 +835,24 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       const handlePointerDown = (event) => {
         pointerDown = { x: event.clientX, y: event.clientY };
       };
+      const isPickable = (object) => {
+        if (!object.visible || object.isSprite) return false;
+        for (let node = object; node; node = node.parent) {
+          if (node.visible === false || node.userData?.sprite) return false;
+        }
+        return Boolean(object.userData?.equipmentId);
+      };
       const handlePointerUp = (event) => {
         if (!pointerDown) return;
         const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
         pointerDown = null;
-        if (event.detail >= 2) {
-          applyFocus('all');
-          return;
-        }
         if (moved > 6) return;
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
         const hits = raycaster.intersectObjects(scene.children, true);
-        const hit = hits.find((entry) => entry.object.userData?.equipmentId);
+        const hit = hits.find((entry) => isPickable(entry.object));
         if (hit) onSelectRef.current?.(hit.object.userData.equipmentId);
       };
       pointerDownHandler = handlePointerDown;
