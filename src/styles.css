@@ -4,3 +4,12 @@
 /* Keep operational labels legible at normal browser zoom. */
 .meta-label,.context-panel label,.context-panel strong{font-size:14px}.signal-top h3{font-size:16px}.signal-card code,.signal-bottom,.panel-heading p,.lane-name,.lane-caption,summary{font-size:14px}table{font-size:14px}.network-grid strong,.network-grid code{font-size:14px}
 .twin-section{margin-bottom:24px;scroll-margin-top:20px}
+
+/* TWIN-02 · mapa 2D de respaldo del recorrido */
+.route-2d{background:#08111f;border-top:1px solid #142033;padding:0 0 10px;color:#cbd5e1}
+.route-2d svg{display:block;width:100%;height:auto;max-height:520px;stroke:none;fill:none}
+.route-2d-banner{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:8px 14px;background:rgba(245,158,11,.1);border-bottom:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:11px}
+.route-2d-banner strong{font-size:10px;letter-spacing:.08em;font-family:monospace}
+.route-2d-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 14px 0;color:#94a3b8;font-size:10.5px}
+.route-button{border:1px solid #334155;background:#111c31;color:#cbd5e1;border-radius:5px;padding:5px 8px;font-size:10.5px;font-weight:600;cursor:pointer}
+.route-button:hover{background:#1e293b}
