@@ -20,6 +20,7 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   PlaneGeometry,
+  PointLight,
   Raycaster,
   RingGeometry,
   Scene,
@@ -38,11 +39,19 @@ import {
   EVIDENCE,
   EVIDENCE_TONE,
   LINKS,
-  SECTORS,
   STEPS,
   equipmentById,
   stepAt,
 } from './route.js';
+import {
+  CAMERA_DIRECTION,
+  CAMERA_DISTANCE,
+  LAYOUT_BOUNDS,
+  TERRACES,
+  equipmentPose,
+  fitIsometricCamera,
+  layoutCenter,
+} from './routeLayout.js';
 
 const PORT_OFFSETS = {
   plc: { x1p1: [0.62, 1.15, 0.46] },
@@ -305,9 +314,11 @@ function dashboardModel(materials, group) {
 }
 
 function buildEquipment(equipment, materials, view) {
+  const pose = equipmentPose(equipment);
   const group = new Group();
-  group.position.set(equipment.layout.x, 0, equipment.layout.z);
+  group.position.set(pose.x, pose.y, pose.z);
   group.userData.equipmentId = equipment.id;
+  group.userData.terraceId = pose.terraceId;
   let model;
   switch (equipment.kind) {
     case 'plc':
@@ -378,10 +389,10 @@ function buildEquipment(equipment, materials, view) {
 }
 
 function portPoint(equipment, portId) {
-  const base = equipment.layout;
+  const base = equipmentPose(equipment);
   const offset = PORT_OFFSETS[equipment.id]?.[portId];
-  if (offset) return new Vector3(base.x + offset[0], offset[1], base.z + offset[2]);
-  return new Vector3(base.x, ANCHOR_HEIGHT[equipment.kind] || 1.2, base.z);
+  if (offset) return new Vector3(base.x + offset[0], base.y + offset[1], base.z + offset[2]);
+  return new Vector3(base.x, base.y + (ANCHOR_HEIGHT[equipment.kind] || 1.2), base.z);
 }
 
 function linkCurve(link) {
@@ -565,60 +576,82 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       host.appendChild(renderer.domElement);
 
       scene = new Scene();
-      scene.fog = new Fog(0x08101f, 22, 44);
-      camera = new OrthographicCamera(-14, 14, 8, -8, 0.1, 90);
-      camera.position.set(15.5, 14.5, 20.5);
-      camera.lookAt(2.8, 0.3, 0);
+      scene.fog = new Fog(0x08101f, 58, 120);
+      camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 150);
+      camera.up.set(0, 1, 0);
+      const isoDirection = new Vector3(...CAMERA_DIRECTION);
+      const layoutCenterPoint = layoutCenter();
+      const boundsWidth = LAYOUT_BOUNDS.maxX - LAYOUT_BOUNDS.minX;
+      const boundsDepth = LAYOUT_BOUNDS.maxZ - LAYOUT_BOUNDS.minZ;
 
-      scene.add(new HemisphereLight(0x93c5fd, 0x0f172a, 1.35));
-      const key = new DirectionalLight(0xf8fafc, 2.0);
-      key.position.set(8, 14, 10);
+      scene.add(new HemisphereLight(0x93c5fd, 0x0f172a, 0.34));
+      const key = new DirectionalLight(0xf8fafc, 1.15);
+      key.position.set(9, 16, 12);
       scene.add(key);
-      const rim = new DirectionalLight(0x38bdf8, 1.2);
-      rim.position.set(-8, 6, -8);
+      const rim = new DirectionalLight(0x38bdf8, 0.42);
+      rim.position.set(-9, 7, -9);
       scene.add(rim);
-      scene.add(new AmbientLight(0x1e293b, 0.8));
+      scene.add(new AmbientLight(0x1e293b, 0.24));
 
       const materials = baseMaterials();
+
       const ground = new Mesh(
-        new BoxGeometry(29, 0.25, 8.8),
+        new BoxGeometry(boundsWidth + 2.4, 0.2, boundsDepth + 2.4),
         new MeshStandardMaterial({ color: 0x07101f, metalness: 0.12, roughness: 0.88 }),
       );
-      ground.position.set(3.8, -0.18, 0.2);
+      ground.position.set(layoutCenterPoint.x, -0.16, layoutCenterPoint.z);
       scene.add(ground);
 
-      const grid = new GridHelper(30, 30, 0x1e293b, 0x152033);
-      grid.position.set(3.8, -0.02, 0.2);
+      const grid = new GridHelper(Math.max(boundsWidth, boundsDepth) + 2, 32, 0x1e293b, 0x152033);
+      grid.position.set(layoutCenterPoint.x, -0.02, layoutCenterPoint.z);
       grid.material.transparent = true;
-      grid.material.opacity = 0.52;
+      grid.material.opacity = 0.3;
       scene.add(grid);
 
-      for (const sector of SECTORS) {
-        const pad = new Mesh(
-          new PlaneGeometry(sector.width, 4.8),
+      for (const terrace of TERRACES) {
+        const slab = new Mesh(
+          new BoxGeometry(terrace.width, terrace.thickness, terrace.depth),
           new MeshStandardMaterial({
-            color: sector.color,
+            color: terrace.accent,
+            emissive: terrace.accent,
+            emissiveIntensity: terrace.id === 'ot' ? 0.24 : 0.1,
+            metalness: 0.24,
+            roughness: 0.66,
+          }),
+        );
+        slab.position.set(terrace.centerX, terrace.height - terrace.thickness / 2, terrace.centerZ);
+        scene.add(slab);
+
+        const deck = new Mesh(
+          new PlaneGeometry(terrace.width * 0.94, terrace.depth * 0.94),
+          new MeshStandardMaterial({
+            color: terrace.accent,
+            emissive: terrace.accent,
+            emissiveIntensity: 0.06,
             transparent: true,
-            opacity: 0.07,
-            metalness: 0.1,
-            roughness: 0.8,
+            opacity: terrace.id === 'ot' ? 0.2 : 0.12,
             side: DoubleSide,
           }),
         );
-        pad.rotation.x = -Math.PI / 2;
-        pad.position.set(sector.x, 0.01, 0.2);
-        scene.add(pad);
-        const zoneLabel = makeLabel(sector.label, sector.color, {
-          scale: 1.7,
-          fontSize: 36,
+        deck.rotation.x = -Math.PI / 2;
+        deck.position.set(terrace.centerX, terrace.height + 0.004, terrace.centerZ);
+        scene.add(deck);
+
+        const terraceLabel = makeLabel(terrace.label, terrace.color, {
+          scale: terrace.id === 'ot' ? 2.7 : 2.2,
+          fontSize: 32,
           background: 'rgba(8, 16, 31, 0.9)',
-          depthTest: true,
         });
-        zoneLabel.position.set(sector.x, 0.12, -2.35);
-        scene.add(zoneLabel);
+        terraceLabel.position.set(terrace.centerX, terrace.height + 3.05, terrace.centerZ);
+        scene.add(terraceLabel);
+
+        const terraceLight = new PointLight(terrace.light, terrace.lightIntensity, 26, 1.6);
+        terraceLight.position.set(terrace.centerX, terrace.height + 4.4, terrace.centerZ + 0.5);
+        scene.add(terraceLight);
       }
 
       for (const equipment of EQUIPMENT) {
+        const pose = equipmentPose(equipment);
         const built = buildEquipment(equipment, materials, viewRef.current);
         equipmentGroups.set(equipment.id, built.group);
         if (equipment.kind === 'actuator' && built.model?.rod) {
@@ -631,7 +664,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           new MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8, side: DoubleSide, depthTest: false }),
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(equipment.layout.x, 0.03, equipment.layout.z);
+        ring.position.set(pose.x, pose.y + 0.03, pose.z);
         ring.visible = false;
         ring.userData = { ringType: 'active', equipmentId: equipment.id };
         scene.add(ring);
@@ -642,7 +675,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           new MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9, side: DoubleSide, depthTest: false }),
         );
         selectedRing.rotation.x = -Math.PI / 2;
-        selectedRing.position.set(equipment.layout.x, 0.035, equipment.layout.z);
+        selectedRing.position.set(pose.x, pose.y + 0.045, pose.z);
         selectedRing.visible = false;
         selectedRing.userData = { ringType: 'selected', equipmentId: equipment.id };
         scene.add(selectedRing);
@@ -676,30 +709,34 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       scene.add(marker);
 
       controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.set(2.8, 0.4, 0);
+      controls.target.copy(layoutCenterPoint);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.minZoom = 0.82;
-      controls.maxZoom = 2.6;
+      controls.minZoom = 0.7;
+      controls.maxZoom = 2.8;
       controls.maxPolarAngle = Math.PI / 2.12;
       controls.update();
 
+      let currentZoom = 1;
       const focusConfig = {
-        all: { target: [2.8, 0.4, 0], offset: [12.7, 14.2, 20.5], zoom: 1 },
-        ot: { target: [-7.4, 0.5, 0.4], offset: [10.5, 10.5, 15], zoom: 2.15 },
-        idmz: { target: [-0.8, 0.5, 0.2], offset: [10.5, 10.5, 15], zoom: 2.2 },
-        it: { target: [4.6, 0.5, 0], offset: [10.5, 10.5, 15], zoom: 2.2 },
-        cloud: { target: [10.7, 0.4, 0], offset: [10.5, 10.5, 15], zoom: 1.85 },
+        all: { target: [layoutCenterPoint.x, layoutCenterPoint.y, layoutCenterPoint.z], zoom: 1 },
       };
+      for (const terrace of TERRACES) {
+        focusConfig[terrace.id] = {
+          target: [terrace.centerX, terrace.height + 0.8, terrace.centerZ],
+          zoom: terrace.focusZoom,
+        };
+      }
       const applyFocus = (mode) => {
         const config = focusConfig[mode] || focusConfig.all;
         controls.target.set(...config.target);
         camera.position.set(
-          config.target[0] + config.offset[0],
-          config.target[1] + config.offset[1],
-          config.target[2] + config.offset[2],
+          config.target[0] + isoDirection.x * CAMERA_DISTANCE,
+          config.target[1] + isoDirection.y * CAMERA_DISTANCE,
+          config.target[2] + isoDirection.z * CAMERA_DISTANCE,
         );
-        camera.zoom = config.zoom;
+        currentZoom = config.zoom;
+        camera.zoom = currentZoom;
         camera.updateProjectionMatrix();
         controls.update();
         if (host) {
@@ -707,19 +744,13 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           host.dataset.zoom = String(camera.zoom);
         }
       };
-      apiRef.current = { applyFocus };
-      if (focusRef.current && focusRef.current !== 'all') applyFocus(focusRef.current);
 
       const resize = () => {
         const width = host.clientWidth || 800;
         const height = host.clientHeight || 520;
         renderer.setSize(width, height, false);
-        const viewHeight = 18;
-        const aspect = width / height;
-        camera.left = (-viewHeight * aspect) / 2;
-        camera.right = (viewHeight * aspect) / 2;
-        camera.top = viewHeight / 2;
-        camera.bottom = -viewHeight / 2;
+        fitIsometricCamera(camera, width, height);
+        camera.zoom = currentZoom;
         camera.updateProjectionMatrix();
       };
       resizeHandler = resize;
@@ -730,6 +761,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         window.addEventListener('resize', resize);
       }
       resize();
+
+      apiRef.current = { applyFocus };
+      if (focusRef.current && focusRef.current !== 'all') applyFocus(focusRef.current);
 
       lostHandler = (event) => {
         event.preventDefault();
@@ -744,6 +778,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         if (!pointerDown) return;
         const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
         pointerDown = null;
+        if (event.detail >= 2) {
+          applyFocus('all');
+          return;
+        }
         if (moved > 6) return;
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -773,12 +811,14 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           marker.position.set(point.x, point.y + 0.15, point.z);
         } else if (marker) {
           const equipment = equipmentById(stepAt(stepRef.current).equipmentId);
-          if (equipment) marker.position.set(equipment.layout.x, (ANCHOR_HEIGHT[equipment.kind] || 1.2) + 0.3, equipment.layout.z);
+          if (equipment) {
+            const pose = equipmentPose(equipment);
+            marker.position.set(pose.x, pose.y + (ANCHOR_HEIGHT[equipment.kind] || 1.2) + 0.3, pose.z);
+          }
         }
 
-        const currentView = viewRef.current;
         for (const [equipmentId, actuator] of actuatorRods.entries()) {
-          const pose = currentView?.pistons?.[`piston${equipmentId.slice(-1)}_act`] || 'unknown';
+          const pose = viewRef.current?.pistons?.[`piston${equipmentId.slice(-1)}_act`] || 'unknown';
           const unknown = pose === 'unknown';
           const target = pose === 'extended' ? 1 : 0;
           const current = actuator.rod.userData.motion ?? target;
