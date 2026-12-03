@@ -563,7 +563,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         const sprite = group.children.find((child) => child.isSprite);
         if (!sprite) continue;
         const inFocus = focusRef.current !== 'all' && group.userData.terraceId === focusRef.current;
-        sprite.visible = equipmentId === activeEquipment || equipmentId === selected || inFocus;
+        // In overview the active and selected names live in a fixed HTML strip,
+        // so a sector heading can never cover the name of the highlighted unit.
+        sprite.visible = inFocus;
       }
 
       if (marker) {
@@ -899,6 +901,12 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     >
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} aria-hidden="true" />
       <div style={badgeStyle}>3D · RECORRIDO · MODELO REPRESENTATIVO</div>
+      <div style={readingBadgeStyle} data-testid="route-active-label">
+        ◆ Activo: {equipmentById(stepAt(stepIndex).equipmentId)?.label}
+        {selectedId && selectedId !== stepAt(stepIndex).equipmentId && (
+          <div>Inspección: {equipmentById(selectedId)?.label}</div>
+        )}
+      </div>
       <div style={hintStyle}>Arrastra para orbitar · clic en un equipo para inspeccionar</div>
     </div>
   );
@@ -917,6 +925,16 @@ const badgeStyle = {
   fontFamily: 'monospace',
   letterSpacing: '0.04em',
   pointerEvents: 'none',
+};
+
+const readingBadgeStyle = {
+  ...badgeStyle,
+  top: 42,
+  maxWidth: 'calc(100% - 20px)',
+  fontFamily: 'inherit',
+  fontSize: 13,
+  color: '#e2f4ff',
+  overflowWrap: 'anywhere',
 };
 
 const hintStyle = {
