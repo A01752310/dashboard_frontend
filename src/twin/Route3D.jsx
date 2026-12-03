@@ -125,7 +125,7 @@ function makeLabel(text, color = '#cbd5e1', options = {}) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
-  ctx.fillText(text, width / 2, height / 2 + 1);
+  ctx.fillText(text, width / 2, height / 2 + 1, width - 30);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.needsUpdate = true;
@@ -654,7 +654,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           fontSize: longLabel ? 48 : 54,
           background: 'rgba(8, 16, 31, 0.92)',
         });
-        terraceLabel.position.set(terrace.centerX, terrace.height + 2.9, terrace.centerZ);
+        terraceLabel.position.set(terrace.centerX, terrace.height + 3.55, terrace.centerZ);
         scene.add(terraceLabel);
       }
 
@@ -763,9 +763,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       controls.maxPolarAngle = Math.PI / 2.12;
       controls.update();
 
-      let currentZoom = 1;
+      let currentZoom = 1.11;
       const focusConfig = {
-        all: { target: [layoutCenterPoint.x, layoutCenterPoint.y, layoutCenterPoint.z], zoom: 1 },
+        all: { target: [layoutCenterPoint.x, layoutCenterPoint.y, layoutCenterPoint.z], zoom: 1.11 },
       };
       for (const terrace of TERRACES) {
         focusConfig[terrace.id] = {

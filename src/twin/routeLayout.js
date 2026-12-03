@@ -77,7 +77,7 @@ export const TERRACES = Object.freeze([
     z: -6.65,
     width: 5.0,
     depth: 3.0,
-    height: 1.12,
+    height: 1.68,
     thickness: 0.18,
     weight: 0.85,
     focusZoom: 1.6,
@@ -133,7 +133,7 @@ export const LAYOUT_BOUNDS = Object.freeze({
   minX: -2.3,
   maxX: 10.1,
   minY: -0.2,
-  maxY: 4.4,
+  maxY: 5.6,
   minZ: -6.95,
   maxZ: 6.1,
 });
