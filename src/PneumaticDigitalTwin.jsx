@@ -26,10 +26,9 @@ import {
 } from './twin/route.js';
 import Route2D from './twin/Route2D.jsx';
 
-const Cell3D = lazy(() => import('./twin/Cell3D.jsx'));
 const Route3D = lazy(() => import('./twin/Route3D.jsx'));
 
-class Cell3DBoundary extends React.Component {
+class Route3DBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -305,12 +304,11 @@ function RouteControls({
     </div>
   );
 }
-export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = null }) {
+export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = null, simulationHref }) {
   const base = view || buildTwinView();
   const motion = Math.max(60, Math.min(550, Number.isFinite(motionMs) ? motionMs : 550));
   const [manual, setManual] = useState(false);
   const [viewMode, setViewMode] = useState('2d');
-  const [fallback3D, setFallback3D] = useState(null);
   const [routeFallback, setRouteFallback] = useState(null);
   const [routeStep, setRouteStep] = useState(0);
   const [routePlaying, setRoutePlaying] = useState(false);
@@ -334,19 +332,12 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
     return () => clearTimeout(timer);
   }, [viewMode, routePlaying, routeStep]);
 
-  const handle3DFailure = React.useCallback((reason) => {
-    console.warn('[twin] Vista 3D no disponible:', reason);
-    setFallback3D(describe3DFailure(reason));
-    setViewMode('2d');
-  }, []);
-
   const handleRouteFailure = React.useCallback((reason) => {
     console.warn('[twin] Recorrido 3D no disponible:', reason);
     setRouteFallback(describe3DFailure(reason));
   }, []);
 
   const openRoute = () => {
-    setFallback3D(null);
     setRouteFallback(null);
     setRoutePlaying(false);
     setRouteStep(0);
@@ -425,7 +416,6 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
       data-twin-provenance={display.provenance}
       data-twin-manual={manual ? '1' : '0'}
       data-twin-view={viewMode}
-      data-twin-3d-fallback={fallback3D ? '1' : '0'}
     >
       <div style={styles.header}>
         <div>
@@ -477,15 +467,9 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
         >
           2D · Esquema
         </button>
-        <button
-          type="button"
-          data-testid="view-3d"
-          aria-pressed={viewMode === '3d'}
-          onClick={() => { setFallback3D(null); setViewMode('3d'); }}
-          style={{ ...styles.viewTab, ...(viewMode === '3d' ? styles.viewTabActive : {}) }}
-        >
-          3D · Celda
-        </button>
+        <a href={simulationHref} style={{ ...styles.viewTab, textDecoration: 'none' }} data-testid="view-3d">
+          3D · Estación de ensamble
+        </a>
         <button
           type="button"
           data-testid="view-route"
@@ -496,15 +480,9 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
           Recorrido · 3D
         </button>
         <span style={styles.viewHint}>
-          {viewMode === 'route' ? 'Mapa funcional · Three.js bajo demanda' : 'La vista 3D carga Three.js solo al abrirla.'}
+          {viewMode === 'route' ? 'Mapa funcional · Three.js bajo demanda' : 'Estación 3D · Simulación local, sin conexión a la planta'}
         </span>
       </div>
-
-      {fallback3D && (
-        <div style={styles.fallbackNotice} role="status" data-testid="3d-fallback">
-          <strong>Vista 3D no disponible:</strong> {fallback3D}. Se mantiene el esquema SVG; la telemetría y el modo manual siguen activos.
-        </div>
-      )}
 
       {manual && (
         <div style={styles.manualBanner} role="status">
@@ -609,7 +587,7 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
                 }}
               />
             ) : (
-              <Cell3DBoundary onError={handleRouteFailure}>
+              <Route3DBoundary onError={handleRouteFailure}>
                 <Suspense fallback={<div style={styles.viewLoading} role="status">Cargando recorrido 3D y Three.js…</div>}>
                   <Route3D
                     view={display}
@@ -620,7 +598,7 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
                     onError={handleRouteFailure}
                   />
                 </Suspense>
-              </Cell3DBoundary>
+              </Route3DBoundary>
             )}
           </div>
 
@@ -907,14 +885,6 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
 
           <EmptyOverlay view={display} />
         </svg>
-        </div>
-      ) : viewMode === '3d' ? (
-        <div style={styles.svgContainer} data-testid="twin-view-3d">
-          <Cell3DBoundary onError={handle3DFailure}>
-            <Suspense fallback={<div style={styles.viewLoading} role="status">Cargando vista 3D y Three.js…</div>}>
-              <Cell3D view={display} onError={handle3DFailure} />
-            </Suspense>
-          </Cell3DBoundary>
         </div>
       ) : null}
 

@@ -7,12 +7,23 @@ import PneumaticDigitalTwin from './PneumaticDigitalTwin.jsx';
 import WatchdogPanel from './WatchdogPanel.jsx';
 import {useWatchdog} from './useWatchdog.js';
 import {buildTwinView} from './twin/model.js';
+import StationSimulation from './twin/StationSimulation.jsx';
 const time = v => date(v) === null ? 'Sin lectura' : new Date(date(v)).toISOString().slice(11,19)+'Z';
 const fullTime = v => date(v) === null ? 'Sin lectura' : new Date(date(v)).toISOString().replace('T',' ').slice(0,23)+'Z';
 const signalClass = v => v === true ? 'active' : v === false ? 'inactive' : 'unknown';
 export default function App(){
   const params = new URLSearchParams(location.search);
   const simulation = params.has('sim') ? params.get('sim') === '1' : CONFIG.SIMULATION;
+  // La simulación local no monta la pantalla real: así no se activan sus
+  // hooks, su polling ni ninguna consulta a la API.
+  params.set('sim', simulation ? '0' : '1');
+  const modeHref = `?${params}#gemelo`;
+  if (simulation) return <StationSimulation dashboardHref={modeHref} />;
+  return <RealDashboard simulationHref={modeHref} />;
+}
+function RealDashboard({ simulationHref }){
+  const params = new URLSearchParams(location.search);
+  const simulation = false;
   const runId = params.has('run_id') ? params.get('run_id') : CONFIG.RUN_ID;
   const [draftRun,setDraftRun]=useState(runId),[replay,setReplay]=useState(0),[replayMode,setReplayMode]=useState(false),[now,setNow]=useState(Date.now());
   const state=useTelemetry({simulation,runId,replay});
@@ -44,7 +55,7 @@ export default function App(){
   <div id="error-banner" className="error-banner" role="alert" hidden={state.status !== "INTERRUMPIDA"}>Consulta interrumpida. Última recepción en Historian: {last ? fullTime(last.received_at ?? last.timestamp) : "Sin lectura"}. {state.error} Se conserva el historial y se reintentará la consulta.</div>
   <section className="context-panel" aria-label="Contexto de la consulta"><form id="run-form" onSubmit={applyRun}><label htmlFor="run-id">Corrida</label><div className="run-field"><input id="run-id" name="run_id" value={draftRun} onChange={e=>setDraftRun(e.target.value)} maxLength={150} autoComplete="off"/><button type="submit">Aplicar</button></div></form><div><span className="meta-label">Origen</span><strong id="source">{sources.join(" · ") || "Sin lectura"}</strong></div><div><span className="meta-label">Última consulta (UTC)</span><strong id="last-query">{state.lastQuery ? time(new Date(state.lastQuery).toISOString()) : "Sin lectura"}</strong></div><div><span className="meta-label">Hora del PLC (UTC)</span><strong id="last-record">{last ? time(last.timestamp) : "Sin lectura"}</strong></div><div className="age-meta"><span className="meta-label">Edad en Historian</span><strong id="age">{simulation ? "No aplica (datos simulados)" : age(last,now)}</strong></div><p id="filter-note">Filtro de corrida: {state.filterLocal ? "local" : runId ? "API" : "todas"} · Hasta 50 registros{state.limitLocal && " · Límite: local"}{state.status === "SIN_DATOS_NUEVOS" && " · Sin datos nuevos"}</p></section>
   <section aria-labelledby="signals-title"><div className="section-heading"><h2 id="signals-title">Estado de las señales</h2><span>Valores booleanos · Solo lectura</span></div><div id="signals" className="signal-grid" aria-live="polite">{TAGS.map((tag,i)=><SignalCard key={tag} tag={tag} index={i} record={last}/>)}</div></section>
-  <section id="gemelo" className="twin-section" aria-labelledby="twin-title"><PneumaticDigitalTwin view={twinView} motionMs={playback.motionMs} playback={{enabled:!simulation,evPerSec:playback.intervalMs?1000/playback.intervalMs:null,lagMs:playback.lagMs,rate:playback.rate}}/></section>
+  <section id="gemelo" className="twin-section" aria-labelledby="twin-title"><PneumaticDigitalTwin simulationHref={simulationHref} view={twinView} motionMs={playback.motionMs} playback={{enabled:!simulation,evPerSec:playback.intervalMs?1000/playback.intervalMs:null,lagMs:playback.lagMs,rate:playback.rate}}/></section>
   <section id="watchdog" className="watchdog-section" aria-labelledby="watchdog-title"><WatchdogPanel watchdog={watchdog} now={now}/></section>
   <section id="historial" className="panel history-panel" aria-labelledby="history-title"><div className="panel-heading"><div><h2 id="history-title">Historial de señales</h2><p>Secuencia de muestras · de la más antigua a la más reciente</p></div><span className="sample-count" id="history-count">{state.rows.length} / 50 registros</span></div><div className="history-legend"><span><i className="legend-active"></i>Señal activa</span><span><i></i>Señal inactiva</span><span><i className="legend-missing"></i>Sin lectura / hueco de secuencia</span></div><div id="lanes">{TAGS.map((tag,i)=><Lane key={tag} tag={tag} index={i} rows={state.rows}/>)}</div><div className="timeline-footer"><span id="first-time">{time(state.rows[0]?.timestamp)}</span><span>Muestras discretas · Sin interpolación</span><span id="last-time">{time(last?.timestamp)}</span></div></section>
   <section id="registros" className="panel" aria-labelledby="records-title"><div className="panel-heading"><div><h2 id="records-title">Registros recientes</h2><p>Últimas lecturas únicas de la corrida seleccionada</p></div><span id="row-count" className="sample-count">{state.rows.length} registro{state.rows.length !== 1 && "s"}</span></div><div className="table-scroll" tabIndex="0" role="region" aria-label="Tabla de registros recientes"><table><thead><tr><th scope="col">Hora PLC (UTC)</th><th scope="col">Seq</th><th scope="col">Señal 1</th><th scope="col">Señal 2</th><th scope="col">Señal 3</th><th scope="col">Recibido Historian (UTC)</th></tr></thead><tbody id="rows">{!state.rows.length ? <tr><td colSpan="6" className="empty">Sin registros para la corrida</td></tr> : [...state.rows].reverse().map(r=><RecordRow key={key(r)} record={r} showContext={state.filterLocal || !runId || sources.length>1}/>)}</tbody></table></div></section>
