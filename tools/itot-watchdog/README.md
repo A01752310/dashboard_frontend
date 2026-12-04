@@ -100,6 +100,9 @@ En `config.json`:
   `iot:Receive` sobre el mismo tema.
 - `retain: true` deja el último estado disponible para el puente al
   reconectar. La marca de frescura se calcula con `generated_at`.
+- La instantánea publicada omite la evidencia detallada de cada incidente
+  (rutas, errores internos). Esa evidencia se queda en el host, en
+  `incidents.jsonl` y en la UI local del watchdog.
 
 Contrato publicado (v1):
 
