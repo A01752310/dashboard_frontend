@@ -635,10 +635,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     const placeLabels = (width, height) => {
       if (!width || !height) return;
       const mode = focusRef.current || 'all';
-      // En foco de bahía el rótulo de cada equipo está visible por defecto; el
-      // botón permite ocultarlo. En la vista general los nombres están ocultos
-      // por defecto para no tapar el recorrido activo.
-      const namesOn = mode === 'all' ? namesRef.current === true : namesRef.current !== false;
+      // Cada módulo lleva su nombre encima; el botón permite ocultarlos para
+      // despejar el recorrido activo.
+      const namesOn = namesRef.current !== false;
       camera.updateMatrixWorld();
       scene.updateMatrixWorld(true);
       const perTerrace = new Map();
@@ -1184,9 +1183,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     return cleanup;
   }, []);
 
-  // En foco los nombres de la bahía están visibles salvo que el usuario los
-  // oculte; en la vista general están ocultos salvo que los pida.
-  const namesActive = focus === 'all' ? namesOverride === true : namesOverride !== false;
+  // Cada módulo del recorrido muestra su nombre encima por defecto; el botón
+  // permite ocultarlos.
+  const namesActive = namesOverride !== false;
 
   return (
     <div style={{ position: 'absolute', inset: 0 }} data-twin-route-3d="1">
@@ -1257,9 +1256,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
             ? 'Mostrar u ocultar los nombres de los 20 equipos'
             : 'Mostrar u ocultar los nombres de esta bahía'
         }
-        onClick={() =>
-          focus === 'all' ? setNamesOverride(namesActive ? null : true) : setNamesOverride(!namesActive)
-        }
+        onClick={() => setNamesOverride(!namesActive)}
         style={toggleStyle}
       >
         Nombres de equipos

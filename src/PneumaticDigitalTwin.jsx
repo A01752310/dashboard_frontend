@@ -717,61 +717,63 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
               {poseLabel(p1)}
             </text>
 
-            <path
-              d="M 90 305 L 90 125 L 110 125"
-              fill="none"
-              {...h1}
-              strokeWidth="3"
-              style={transitionStyle}
-            />
+            <g transform="translate(180 0)">
+              <path
+                d="M 200 305 L 200 125 L 180 125"
+                fill="none"
+                {...h1}
+                strokeWidth="3"
+                style={transitionStyle}
+              />
 
-            <rect
-              x="195"
-              y="96"
-              width="80"
-              height="14"
-              rx="2"
-              fill="#cbd5e1"
-              stroke={rod1.stroke}
-              strokeDasharray={rod1.strokeDasharray}
-              opacity={rod1.opacity}
-              style={{
-                ...transitionStyle,
-                transform: p1 === POSE.EXTENDED ? 'scaleX(2.625)' : 'scaleX(1)',
-                transformBox: 'fill-box',
-                transformOrigin: 'left center',
-              }}
-            />
-            <rect
-              x="270"
-              y="90"
-              width="14"
-              height="26"
-              rx="3"
-              fill="#38bdf8"
-              opacity={rod1.opacity}
-              style={{
-                ...transitionStyle,
-                transform: p1 === POSE.EXTENDED ? 'translateX(130px)' : 'translateX(0)',
-              }}
-            />
+              <rect
+                x="15"
+                y="96"
+                width="80"
+                height="14"
+                rx="2"
+                fill="#cbd5e1"
+                stroke={rod1.stroke}
+                strokeDasharray={rod1.strokeDasharray}
+                opacity={rod1.opacity}
+                style={{
+                  ...transitionStyle,
+                  transform: p1 === POSE.EXTENDED ? 'scaleX(2.625)' : 'scaleX(1)',
+                  transformBox: 'fill-box',
+                  transformOrigin: 'right center',
+                }}
+              />
+              <rect
+                x="6"
+                y="90"
+                width="14"
+                height="26"
+                rx="3"
+                fill="#38bdf8"
+                opacity={rod1.opacity}
+                style={{
+                  ...transitionStyle,
+                  transform: p1 === POSE.EXTENDED ? 'translateX(-130px)' : 'translateX(0)',
+                }}
+              />
 
-            <rect x="70" y="80" width="150" height="46" rx="4" fill="url(#cylinderMetal)" stroke="#475569" strokeWidth="2" />
-            <rect x="64" y="76" width="14" height="54" rx="2" fill="#1e3a8a" />
-            <rect x="212" y="76" width="14" height="54" rx="2" fill="#1e3a8a" />
+              <rect x="70" y="80" width="150" height="46" rx="4" fill="url(#cylinderMetal)" stroke="#475569" strokeWidth="2" />
+              <rect x="64" y="76" width="14" height="54" rx="2" fill="#1e3a8a" />
+              <rect x="212" y="76" width="14" height="54" rx="2" fill="#1e3a8a" />
 
-            <g>
-              <rect x="88" y="64" width="28" height="12" rx="2" fill="#1e293b" stroke="#475569" strokeDasharray={p1 === POSE.UNKNOWN ? '3 2' : 'none'} />
-              <circle cx="102" cy="70" r="4" fill={sensorColor(p1, 'retracted')} />
-              <text x="102" y="58" textAnchor="middle" fill={sensorTextColor(p1, 'retracted')} fontSize="10" fontFamily="monospace">
-                S1-RET
-              </text>
+              <g>
+                <rect x="174" y="64" width="28" height="12" rx="2" fill="#1e293b" stroke="#475569" strokeDasharray={p1 === POSE.UNKNOWN ? '3 2' : 'none'} />
+                <circle cx="188" cy="70" r="4" fill={sensorColor(p1, 'retracted')} />
+                <text x="188" y="58" textAnchor="middle" fill={sensorTextColor(p1, 'retracted')} fontSize="10" fontFamily="monospace">
+                  S1-RET
+                </text>
 
-              <rect x="176" y="64" width="28" height="12" rx="2" fill="#1e293b" stroke="#475569" strokeDasharray={p1 === POSE.UNKNOWN ? '3 2' : 'none'} />
-              <circle cx="190" cy="70" r="4" fill={sensorColor(p1, 'extended')} />
-              <text x="190" y="58" textAnchor="middle" fill={sensorTextColor(p1, 'extended')} fontSize="10" fontFamily="monospace">
-                S1-EXT
-              </text>
+                <rect x="86" y="64" width="28" height="12" rx="2" fill="#1e293b" stroke="#475569" strokeDasharray={p1 === POSE.UNKNOWN ? '3 2' : 'none'} />
+                <circle cx="100" cy="70" r="4" fill={sensorColor(p1, 'extended')} />
+                <text x="100" y="58" textAnchor="middle" fill={sensorTextColor(p1, 'extended')} fontSize="10" fontFamily="monospace">
+                  S1-EXT
+                </text>
+              </g>
             </g>
           </g>
 
