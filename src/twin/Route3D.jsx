@@ -172,12 +172,21 @@ function plcModel(materials, group) {
 
 function actuatorModel(materials, group, equipment, pose) {
   const accent = equipment.id === 'actuator-3' ? materials.amber : materials.cyan;
-  const body = cylinder(group, 0.28, 0.28, 1.25, [0, 0.75, 0], materials.metal, 18);
-  const capTop = cylinder(group, 0.3, 0.3, 0.08, [0, 1.4, 0], accent, 18);
-  const capBottom = cylinder(group, 0.3, 0.3, 0.08, [0, 0.08, 0], accent, 18);
-  const rod = cylinder(group, 0.1, 0.1, 0.95, [0, 1.9, 0], materials.lightMetal, 12);
-  const rodTip = cylinder(group, 0.16, 0.16, 0.1, [0, 2.3, 0], materials.lightMetal, 14);
-  const collar = cylinder(group, 0.16, 0.16, 0.08, [0, 1.55, 0], materials.dark, 14);
+  const horizontal = equipment.axis === 'x';
+  // Conjunto propio para poder acostar el cilindro sin mover ni rotar la etiqueta del equipo.
+  const assembly = new Group();
+  if (horizontal) {
+    // Rotación -90° sobre Z: el vástago (local +Y) apunta hacia +X, la derecha de la escena.
+    assembly.rotation.z = -Math.PI / 2;
+    assembly.position.y = 0.3;
+  }
+  group.add(assembly);
+  const body = cylinder(assembly, 0.28, 0.28, 1.25, [0, 0.75, 0], materials.metal, 18);
+  const capTop = cylinder(assembly, 0.3, 0.3, 0.08, [0, 1.4, 0], accent, 18);
+  const capBottom = cylinder(assembly, 0.3, 0.3, 0.08, [0, 0.08, 0], accent, 18);
+  const rod = cylinder(assembly, 0.1, 0.1, 0.95, [0, 1.9, 0], materials.lightMetal, 12);
+  const rodTip = cylinder(assembly, 0.16, 0.16, 0.1, [0, 2.3, 0], materials.lightMetal, 14);
+  const collar = cylinder(assembly, 0.16, 0.16, 0.08, [0, 1.55, 0], materials.dark, 14);
   const extended = pose === 'extended';
   const unknown = pose === 'unknown';
   const initialScale = extended ? 1.58 : 0.65;
@@ -193,7 +202,16 @@ function actuatorModel(materials, group, equipment, pose) {
   capTop.position.y = 1.4;
   capBottom.position.y = 0.08;
   collar.position.y = 1.55;
-  return { height: 2.4, rod, rodTip, body, capTop, capBottom, collar };
+  return {
+    height: horizontal ? 2.0 : 2.4,
+    labelX: horizontal ? 1.15 : 0,
+    rod,
+    rodTip,
+    body,
+    capTop,
+    capBottom,
+    collar,
+  };
 }
 
 function routerModel(materials, group) {
@@ -356,7 +374,7 @@ function buildEquipment(equipment, materials, view) {
       fontSize: equipment.kind === 'aws' ? 34 : 38,
     },
   );
-  label.position.set(0, (model.height || 1) + 0.38, 0);
+  label.position.set(model.labelX || 0, (model.height || 1) + 0.38, 0);
   group.add(label);
 
   for (const port of equipment.ports) {

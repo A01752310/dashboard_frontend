@@ -22,7 +22,8 @@ const EMPTY_AVAILABILITIES = new Set(['loading', 'waiting', 'unavailable']);
 function makeActuator({ axis, position, accent = 0x38bdf8 }) {
   const group = new Group();
   group.position.set(...position);
-  if (axis === 'x') group.rotation.z = Math.PI / 2;
+  // Eje X: el vástago (local +Y) debe apuntar a la derecha de la escena, no a la izquierda.
+  if (axis === 'x') group.rotation.z = -Math.PI / 2;
 
   const bodyMaterial = new MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.35 });
   const body = new Mesh(new CylinderGeometry(0.36, 0.36, 1.7, 20), bodyMaterial);
@@ -210,7 +211,8 @@ export default function Cell3D({ view, onError }) {
       scene.add(beam);
 
       const actuator1 = makeActuator({ axis: 'x', position: [-2.55, 1.55, 0.15], accent: 0x38bdf8 });
-      const actuator2 = makeActuator({ axis: 'y', position: [0.55, 0, 0.3], accent: 0x38bdf8 });
+      // El pistón 2 se retrasa en Z para que la carrera del vástago horizontal no lo atraviese.
+      const actuator2 = makeActuator({ axis: 'y', position: [0.55, 0, -0.75], accent: 0x38bdf8 });
       const actuator3 = makeActuator({ axis: 'y', position: [2.2, 0, -0.35], accent: 0xf59e0b });
       scene.add(actuator1.group, actuator2.group, actuator3.group);
 
