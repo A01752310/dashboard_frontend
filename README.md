@@ -11,15 +11,14 @@ npm ci
 npm run dev
 ```
 
-Abrir la URL local que imprime Vite (normalmente `http://127.0.0.1:5173/`). La pantalla inicia en **Datos simulados**. No necesita AWS, PLC, MQTT, VPN ni Historian. Las dependencias se instalan una vez; el frontend no carga fuentes, scripts ni servicios externos.
+Abrir la URL local que imprime Vite (normalmente `http://127.0.0.1:5173/`). En desarrollo la pantalla inicia en el **simulador local de la estación 3D** (`?sim=1`). No necesita AWS, PLC, MQTT, VPN ni Historian. Las dependencias se instalan una vez; el frontend no carga fuentes, scripts ni servicios externos.
 
-El fixture original `fixtures/telemetry-INTEGRACION-001.json` se importa en React y se incluye en el build:
-
-- Al iniciar, `seq=1`: tres señales inactivas.
-- Cinco segundos después, `seq=2`: solo `piston1_act=true`.
-- Reiniciar simulación repite la misma secuencia, sin inventar registros.
-- El banner indica que los datos no provienen del PLC; la edad no aplica.
-- El filtro de corrida recarga la pantalla y limpia el historial. Otra corrida muestra una tabla vacía; dejarlo vacío muestra todas las corridas del fixture.
+- La rama de simulación no monta los hooks del dashboard real ni consulta la API. La escena THREE.js es local y no lee la cámara ni el recorrido del dashboard.
+- `Iniciar ciclo` queda deshabilitado hasta que la escena 3D informe que está lista. `Pausar` y `Continuar` detienen y reanudan el reloj sin recuperar el tiempo transcurrido; cada fotograma limita el avance a 50 ms.
+- La interfaz muestra la fase (`Colocación`, `Estampado`, `Marcado`), el estado, las piezas completadas, el `Sello` y el identificador de la pieza. Cada ciclo correcto recibe un serial único; `Reiniciar` cancela el ciclo en curso sin sumar una pieza.
+- Si falla el contexto gráfico o la carga diferida de la escena, se muestra **Simulación 3D no disponible**, se detiene el reloj y no se permite iniciar otro ciclo. No hay un reemplazo 2D en ejecución.
+- En el gemelo del visor, «3D · Estación de ensamble» sustituye a la antigua «3D · Celda» y abre el simulador aislado. «Volver al gemelo» regresa al esquema de telemetría. El esquema 2D y «Recorrido · 3D» siguen disponibles en el visor.
+- Para abrir directamente el visor en desarrollo, usar `?sim=0`. En producción el visor es el valor por defecto; `?sim=1` abre directamente el simulador.
 
 ## Build para la laptop IT
 
@@ -30,7 +29,7 @@ python3 server.py
 
 En Windows puede usarse `py server.py`. Abrir `http://127.0.0.1:8080/`. El build puede prepararse en una computadora con Node; en la laptop IT basta copiar `dist/` y `server.py` y tener Python 3.9+. No abrir `index.html` con doble clic.
 
-El servidor escucha únicamente en loopback por defecto. El proxy de datos queda deshabilitado; no se consulta ningún equipo físico al arrancar. Vite solo sirve la simulación; para verificar `/api` se utiliza `server.py` con el build.
+El servidor escucha únicamente en loopback por defecto. El proxy de datos queda deshabilitado; no se consulta ningún equipo físico al arrancar. El build arranca en modo real; para verificar `/api` se utiliza `server.py` con el build. El simulador local se abre explícitamente con `?sim=1`.
 
 ## Integración posterior: Historian y AWS
 
@@ -99,8 +98,12 @@ Se ejecutaron 11 pruebas Node y 6 pruebas Python: contrato, transición, vacío,
 
 ## Archivos
 
-- `src/App.jsx`: pantalla y componentes React.
-- `src/useTelemetry.js`: simulación, polling y ciclo de vida.
+- `src/App.jsx`: selector real/simulación y pantalla real con sus componentes React.
+- `src/twin/StationSimulation.jsx`: controlador, paneles y controles del simulador local.
+- `src/twin/stationCycle.js`: estado y fases deterministas del ciclo de la estación.
+- `src/twin/Station3D.jsx`: escena THREE.js local, sin reloj de simulación propio.
+- `src/twin/station.css`: presentación del simulador local.
+- `src/useTelemetry.js`: polling, ciclo de vida y fixture del modo de datos simulado.
 - `src/core.js`: normalización, búfer y estados comprobables sin navegador.
 - `src/api.js`: adaptador de consulta para el montaje.
 - `src/config.js`: configuración pública; simulación activa por defecto.
