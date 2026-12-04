@@ -631,10 +631,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     const placeLabels = (width, height) => {
       if (!width || !height) return;
       const mode = focusRef.current || 'all';
-      // En foco de bahía el rótulo de cada equipo es primario y siempre visible.
-      // El botón solo gobierna la vista general, donde los nombres están ocultos
+      // En foco de bahía el rótulo de cada equipo está visible por defecto; el
+      // botón permite ocultarlo. En la vista general los nombres están ocultos
       // por defecto para no tapar el recorrido activo.
-      const namesOn = mode === 'all' ? namesRef.current === true : true;
+      const namesOn = mode === 'all' ? namesRef.current === true : namesRef.current !== false;
       camera.updateMatrixWorld();
       scene.updateMatrixWorld(true);
       const perTerrace = new Map();
@@ -1180,9 +1180,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     return cleanup;
   }, []);
 
-  // El foco de una bahía siempre rotula sus equipos; el botón solo abre y
-  // cierra los 20 nombres en la vista general.
-  const namesActive = focus === 'all' ? namesOverride === true : true;
+  // En foco los nombres de la bahía están visibles salvo que el usuario los
+  // oculte; en la vista general están ocultos salvo que los pida.
+  const namesActive = focus === 'all' ? namesOverride === true : namesOverride !== false;
 
   return (
     <div style={{ position: 'absolute', inset: 0 }} data-twin-route-3d="1">
@@ -1248,14 +1248,13 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         type="button"
         data-testid="route-toggle-names"
         aria-pressed={namesActive}
-        disabled={focus !== 'all'}
         title={
           focus === 'all'
             ? 'Mostrar u ocultar los nombres de los 20 equipos'
-            : 'En el foco de una bahía los nombres están siempre visibles; vuelve a Vista general para mostrarlos todos'
+            : 'Mostrar u ocultar los nombres de esta bahía'
         }
-        onClick={() => setNamesOverride(namesActive ? null : true)}
-        style={focus === 'all' ? toggleStyle : { ...toggleStyle, opacity: 0.55, cursor: 'default' }}
+        onClick={() => setNamesOverride(!namesActive)}
+        style={toggleStyle}
       >
         Nombres de equipos
       </button>
