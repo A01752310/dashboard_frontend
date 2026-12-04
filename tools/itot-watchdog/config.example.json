@@ -3,16 +3,16 @@
   "port": 19090,
   "poll_interval_s": 1.0,
   "historian": {
-    "health_url": "http://historian.example/health",
-    "telemetry_url": "http://historian.example/telemetry?limit=50",
-    "tcp_host": "historian.example",
+    "health_url": "http://192.168.20.20:8081/health",
+    "telemetry_url": "http://192.168.20.20:8081/telemetry?limit=50",
+    "tcp_host": "192.168.20.20",
     "tcp_port": 8081,
-    "run_id": "RUN-ID",
-    "source": "PLC-SOURCE",
+    "run_id": "INTEGRACION-001",
+    "source": "PLCSIEMENS-01",
     "required_tags": ["piston1_act", "piston2_act", "piston3_act"]
   },
   "cloud": {
-    "health_url": "http://cloud.example/api/health",
+    "health_url": "http://18.119.17.239/api/health",
     "lag_after_s": 60
   },
   "emitter": {
@@ -38,5 +38,18 @@
     "dir": "~/.local/state/itot-watchdog",
     "retention_days": 90,
     "min_free_gb": 1.0
+  },
+  "publish": {
+    "enabled": true,
+    "endpoint": "a30o4ckcizie34-ats.iot.us-east-2.amazonaws.com",
+    "port": 8883,
+    "topic": "ciberseguridad/itot/watchdog",
+    "client_id": "itot-watchdog-publisher",
+    "ca": "~/itot-emisor/pkg/AmazonRootCA1.pem",
+    "cert": "~/itot-emisor/pkg/device.pem.crt",
+    "key": "~/itot-emisor/pkg/private.pem.key",
+    "interval_s": 5,
+    "qos": 1,
+    "retain": true
   }
 }

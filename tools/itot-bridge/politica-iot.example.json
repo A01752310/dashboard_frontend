@@ -1,0 +1,38 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "iot:Connect",
+      "Resource": [
+        "arn:aws:iot:us-east-2:079388334547:client/dashboard-itot-lector",
+        "arn:aws:iot:us-east-2:079388334547:client/ciberseguridad-cloud05b-cliente-prueba",
+        "arn:aws:iot:us-east-2:079388334547:client/itot-watchdog-publisher"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iot:Publish",
+      "Resource": [
+        "arn:aws:iot:us-east-2:079388334547:topic/ciberseguridad/itot/telemetry",
+        "arn:aws:iot:us-east-2:079388334547:topic/ciberseguridad/itot/watchdog"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iot:Subscribe",
+      "Resource": [
+        "arn:aws:iot:us-east-2:079388334547:topicfilter/ciberseguridad/itot/telemetry",
+        "arn:aws:iot:us-east-2:079388334547:topicfilter/ciberseguridad/itot/watchdog"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iot:Receive",
+      "Resource": [
+        "arn:aws:iot:us-east-2:079388334547:topic/ciberseguridad/itot/telemetry",
+        "arn:aws:iot:us-east-2:079388334547:topic/ciberseguridad/itot/watchdog"
+      ]
+    }
+  ]
+}
