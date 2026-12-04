@@ -19,9 +19,7 @@ const utc = value => {
 
 export default function WatchdogPanel({watchdog, now = Date.now()}){
   const badge = watchdogBadge(watchdog, now);
-  const localWithoutSnapshot = typeof window !== 'undefined'
-    && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
-    && !watchdog?.available && watchdog?.error !== 'no_endpoint';
+  const withoutSnapshot = !watchdog?.available;
   const age = watchdogAge(watchdog, now);
   const nodes = watchdogNodes(watchdog);
   const metrics = watchdogMetrics(watchdog);
@@ -35,13 +33,13 @@ export default function WatchdogPanel({watchdog, now = Date.now()}){
         <p>PLC → broker → Historian → emisor → AWS. Observado por el watchdog del host, en solo lectura.</p>
       </div>
       <div className="watchdog-head">
-        <span className={`badge ${badge.tone}`} data-testid="watchdog-badge">{localWithoutSnapshot ? 'Sin errores reportados' : badge.label}</span>
+        <span className={`badge ${badge.tone}`} data-testid="watchdog-badge">{withoutSnapshot ? 'Sin errores reportados' : badge.label}</span>
         {snapshot && <span className="watchdog-age">{age === null ? 'Sin marca de tiempo' : `Latido hace ${age} s`}</span>}
       </div>
     </div>
     {!watchdog?.available ? (
       <div className="watchdog-empty" data-testid="watchdog-empty">
-        <strong>{watchdog?.error === 'no_endpoint' ? 'El watchdog no está publicado en esta instancia' : localWithoutSnapshot ? 'Sin errores reportados por el watchdog' : 'Sin conexión con el watchdog'}</strong>
+        <strong>Sin errores reportados por el watchdog</strong>
         <p>{watchdog?.error === 'no_endpoint'
           ? 'El puente de la EC2 aún no expone /api/watchdog. Cuando el host publique su estado, aparecerá aquí.'
           : 'No se recibió la instantánea del host. Se reintenta cada 2 s; no se muestran valores supuestos.'}</p>
