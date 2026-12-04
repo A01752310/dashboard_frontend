@@ -3,8 +3,8 @@
   "port": 19090,
   "poll_interval_s": 1.0,
   "historian": {
-    "health_url": "http://192.168.20.20:8081/health",
-    "telemetry_url": "http://192.168.20.20:8081/telemetry?limit=50",
+    "health_url": "http://192.168.20.20:18081/health",
+    "telemetry_url": "http://192.168.20.20:18081/telemetry?limit=50",
     "tcp_host": "192.168.20.20",
     "tcp_port": 8081,
     "run_id": "INTEGRACION-001",

@@ -7,6 +7,8 @@ publica al PLC, no cambia el broker y no escribe en el Historian.
 ## Qué hace
 
 - Consulta el relay del Historian (`/health`, `/telemetry`) cada segundo.
+  El ejemplo usa `http://192.168.20.20:18081` (relay de solo lectura). Si el
+  host lee el Historian directo, cambia el puerto a `8081`.
 - Consulta la API de la EC2 (`/api/health`).
 - Vigila el emisor del host (estado, log, PID) y el espacio libre.
 - Convierte las observaciones en incidentes con etapa, equipo, señal y
