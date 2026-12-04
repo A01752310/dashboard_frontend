@@ -305,8 +305,9 @@ function RouteControls({
     </div>
   );
 }
-export default function PneumaticDigitalTwin({ view }) {
+export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = null }) {
   const base = view || buildTwinView();
+  const motion = Math.max(60, Math.min(550, Number.isFinite(motionMs) ? motionMs : 550));
   const [manual, setManual] = useState(false);
   const [viewMode, setViewMode] = useState('2d');
   const [fallback3D, setFallback3D] = useState(null);
@@ -402,7 +403,7 @@ export default function PneumaticDigitalTwin({ view }) {
   }
 
   const transitionStyle = {
-    transition: 'transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), fill 0.3s ease, stroke 0.3s ease, opacity 0.3s ease',
+    transition: `transform ${motion}ms cubic-bezier(0.4, 0, 0.2, 1), fill ${Math.round(motion * 0.6)}ms ease, stroke ${Math.round(motion * 0.6)}ms ease, opacity ${Math.round(motion * 0.6)}ms ease`,
   };
 
   const p1 = display.pistons.piston1_act;
@@ -519,6 +520,12 @@ export default function PneumaticDigitalTwin({ view }) {
         <div style={styles.readoutItem}><span>Frescura</span><strong>{display.labels.freshness}</strong></div>
         <div style={styles.readoutItem}><span>Identidad</span><strong>{identityText}</strong></div>
         <div style={styles.readoutItem}><span>Recibido (Historian)</span><strong>{formatTime(display.freshness.receivedAt)}</strong></div>
+        {playback?.enabled && (
+          <div style={styles.readoutItem} data-testid="twin-playback" title={playback.lagMs > 0 ? `Retraso de reproducción: ${(playback.lagMs / 1000).toFixed(1)} s` : 'Reproducción al día'}>
+            <span>Ritmo</span>
+            <strong>{playback.evPerSec ? `Tiempo real · ${Math.round(playback.evPerSec)} ev/s` : 'Tiempo real'}</strong>
+          </div>
+        )}
       </div>
 
       {viewMode === 'route' && (
