@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AmbientLight,
   BoxGeometry,
@@ -34,15 +34,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import {
-  EQUIPMENT,
-  EVIDENCE,
-  EVIDENCE_TONE,
-  LINKS,
-  STEPS,
-  equipmentById,
-  stepAt,
-} from './route.js';
+import { EQUIPMENT, LINKS, equipmentById, stepAt } from './route.js';
 import {
   CAMERA_DIRECTION,
   CAMERA_DISTANCE,
@@ -52,41 +44,23 @@ import {
   fitIsometricCamera,
   layoutCenter,
 } from './routeLayout.js';
-
-const PORT_OFFSETS = {
-  plc: { x1p1: [0.62, 1.15, 0.46] },
-  'router-ot': { fa01: [-0.45, 0.6, 0.5], fa00: [0.45, 0.6, 0.5], tunnel0: [0, 1.15, 0] },
-  'router-enlace': { fa01: [-0.45, 0.6, 0.5], fa00: [0.45, 0.6, 0.5], tunnel10: [0, 1.15, 0] },
-  switch: {
-    fa12: [-0.56, 0.48, 0.5],
-    fa10: [-0.32, 0.48, 0.5],
-    fa01: [-0.08, 0.48, 0.5],
-    fa02: [0.16, 0.48, 0.5],
-    fa04: [0.4, 0.48, 0.5],
-    fa05: [0.56, 0.48, 0.5],
-    gi01: [0.72, 0.5, 0],
-  },
-  'ftd-ot': { e14: [-0.3, 0.62, 0.52], e12: [0.3, 0.62, 0.52] },
-  broker: { eth0: [0.35, 0.55, 0.35] },
-  'ftd-it': { e12: [-0.3, 0.62, 0.52], e14: [0.3, 0.62, 0.52] },
-  host: { nic20: [0, 1.45, 0.46] },
-  historian: { virtio: [0, 0.8, 0.5], api: [0.35, 1.45, 0.1], sqlite: [-0.35, 1.45, 0.1] },
-  sidecar: { out: [0, 0.8, 0.3] },
-  'cloud-firewall': { in: [0, 0.75, 0.38] },
-};
+import {
+  equipmentLabelLines,
+  equipmentLabelTone,
+  labelMetrics,
+} from './routeLabels.js';
+import { buildCisco1841 } from './hardware/cisco1841.js';
+import { buildCatalyst2960 } from './hardware/catalyst2960.js';
+import { buildFirepower1010 } from './hardware/firepower1010.js';
 
 const ANCHOR_HEIGHT = {
-  plc: 2.55,
-  actuator: 1.5,
-  router: 1.35,
-  switch: 1.1,
-  firewall: 1.25,
-  pi: 1.1,
-  host: 3.0,
-  historian: 1.75,
-  sidecar: 1.15,
-  aws: 1.0,
-  dashboard: 1.35,
+  plc: 1.5,
+  actuator: 1.4,
+  host: 1.6,
+  historian: 1.5,
+  sidecar: 0.6,
+  aws: 0.6,
+  dashboard: 1.5,
 };
 
 const LINK_LABEL_IDS = new Set([
@@ -99,6 +73,16 @@ const LINK_LABEL_IDS = new Set([
   'vlan20-overlay',
   'mqtt-overlay',
 ]);
+
+const LABEL_MARGIN = 8;
+
+const clampValue = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+
+const boxesOverlap = (a, b) =>
+  a.left < b.left + b.width &&
+  a.left + a.width > b.left &&
+  a.top < b.top + b.height &&
+  a.top + a.height > b.top;
 
 function makeLabel(text, color = '#cbd5e1', options = {}) {
   const width = options.width || 512;
@@ -162,31 +146,80 @@ function baseMaterials() {
     green: new MeshStandardMaterial({ color: 0x10b981, emissive: 0x064e3b, emissiveIntensity: 0.4, metalness: 0.3, roughness: 0.4 }),
     amber: new MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.45 }),
     violet: new MeshStandardMaterial({ color: 0xa78bfa, emissive: 0x4c1d95, emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.45 }),
+    pcb: new MeshStandardMaterial({ color: 0x0f5132, metalness: 0.15, roughness: 0.7 }),
     glass: new MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.1, transparent: true, opacity: 0.55, metalness: 0.1, roughness: 0.2 }),
   };
 }
 
+/**
+ * PLC CPU 1516-3 PN/DP (6ES7516-3AN00-0AB0 · 70×129×147 mm).
+ * Escala 0.009 (≈1.6× la de los Cisco) para que el módulo siga legible en la
+ * vista general; una sola escala para todo el chasis. Perfil DIN trasero,
+ * frontal abatible y pantalla de ~61 mm de diagonal. Sin módulos de E/S
+ * inventados.
+ */
 function plcModel(materials, group) {
-  box(group, [1.25, 2.2, 0.82], [0, 1.1, 0], materials.dark);
-  box(group, [1.05, 0.42, 0.06], [0, 1.85, 0.44], materials.black);
-  box(group, [0.82, 0.12, 0.02], [0, 1.85, 0.48], materials.cyan);
-  for (let i = 0; i < 4; i += 1) {
-    box(group, [0.19, 0.28, 0.08], [-0.42 + i * 0.28, 0.8, 0.46], i === 0 ? materials.green : materials.metal);
+  const S = 0.009;
+  const W = 70 * S;
+  const D = 129 * S;
+  const H = 147 * S;
+  const front = D / 2;
+
+  box(group, [W + 0.24, 0.07, 0.05], [0, 0.075, -front - 0.012], materials.lightMetal);
+  box(group, [W, H, D - 0.03], [0, H / 2, 0], materials.dark);
+  // Frontal abatible, ligeramente separado del cuerpo.
+  box(group, [W - 0.02, H - 0.10, 0.02], [0, H / 2 - 0.02, front - 0.004], materials.metal);
+  box(group, [W - 0.06, 0.012, 0.012], [0, H - 0.05, front + 0.006], materials.black);
+  // Pantalla.
+  box(group, [W * 0.76, 0.30, 0.012], [0, H - 0.27, front + 0.008], materials.black);
+  box(group, [W * 0.60, 0.17, 0.006], [0, H - 0.27, front + 0.016], materials.cyan);
+  // Uniones verticales del frontal y rejilla superior.
+  for (let i = 0; i < 2; i += 1) {
+    box(group, [0.008, H - 0.34, 0.006], [-W * 0.22 + i * W * 0.44, H / 2 - 0.06, front + 0.012], materials.black);
   }
-  box(group, [0.5, 0.18, 0.12], [0.15, 0.35, 0.47], materials.dark);
-  box(group, [0.06, 0.1, 0.02], [-0.45, 1.48, 0.47], materials.green);
-  box(group, [0.06, 0.1, 0.02], [-0.3, 1.48, 0.47], materials.cyan);
-  return { height: 2.2 };
+  for (let i = 0; i < 4; i += 1) {
+    box(group, [W * 0.06, 0.006, 0.05], [-W * 0.24 + i * W * 0.16, H + 0.002, -D * 0.2], materials.black);
+  }
+  // X1 P1 en el frontal inferior.
+  box(group, [0.085, 0.055, 0.012], [0, 0.22, front + 0.012], materials.dark);
+  box(group, [0.062, 0.032, 0.006], [0, 0.22, front + 0.02], materials.black);
+
+  return {
+    height: H,
+    labelAnchor: [0, H + 0.24, 0],
+    ports: { x1p1: [0, 0.22, front + 0.03] },
+  };
 }
 
+/**
+ * Actuador neumático representativo. El grupo interno `drive` se orienta para
+ * el actuador horizontal (eje local +Y → +X) sin tocar la animación del
+ * vástago, que sigue trabajando en coordenadas locales. Soporte y collar se
+ * conservan.
+ */
 function actuatorModel(materials, group, equipment, pose) {
+  const horizontal = equipment.id === 'actuator-1';
   const accent = equipment.id === 'actuator-3' ? materials.amber : materials.cyan;
-  const body = cylinder(group, 0.28, 0.28, 1.25, [0, 0.75, 0], materials.metal, 18);
-  const capTop = cylinder(group, 0.3, 0.3, 0.08, [0, 1.4, 0], accent, 18);
-  const capBottom = cylinder(group, 0.3, 0.3, 0.08, [0, 0.08, 0], accent, 18);
-  const rod = cylinder(group, 0.1, 0.1, 0.95, [0, 1.9, 0], materials.lightMetal, 12);
-  const rodTip = cylinder(group, 0.16, 0.16, 0.1, [0, 2.3, 0], materials.lightMetal, 14);
-  const collar = cylinder(group, 0.16, 0.16, 0.08, [0, 1.55, 0], materials.dark, 14);
+
+  box(group, horizontal ? [1.9, 0.08, 0.66] : [0.72, 0.08, 0.72], [horizontal ? 0.35 : 0, 0.04, 0], materials.dark);
+  if (horizontal) {
+    box(group, [0.18, 0.30, 0.34], [0.12, 0.23, 0], materials.metal);
+  }
+
+  const drive = new Group();
+  group.add(drive);
+  if (horizontal) {
+    drive.position.set(-0.55, 0.52, 0);
+    drive.rotation.z = -Math.PI / 2;
+  }
+
+  const body = cylinder(drive, 0.28, 0.28, 1.25, [0, 0.75, 0], materials.metal, 18);
+  const capTop = cylinder(drive, 0.3, 0.3, 0.08, [0, 1.4, 0], accent, 18);
+  const capBottom = cylinder(drive, 0.3, 0.3, 0.08, [0, 0.08, 0], accent, 18);
+  const rod = cylinder(drive, 0.1, 0.1, 0.95, [0, 1.9, 0], materials.lightMetal, 12);
+  const rodTip = cylinder(drive, 0.16, 0.16, 0.1, [0, 2.3, 0], materials.lightMetal, 14);
+  const collar = cylinder(drive, 0.16, 0.16, 0.08, [0, 1.55, 0], materials.dark, 14);
+
   const extended = pose === 'extended';
   const unknown = pose === 'unknown';
   const initialScale = extended ? 1.58 : 0.65;
@@ -202,56 +235,40 @@ function actuatorModel(materials, group, equipment, pose) {
   capTop.position.y = 1.4;
   capBottom.position.y = 0.08;
   collar.position.y = 1.55;
-  return { height: 2.4, rod, rodTip, body, capTop, capBottom, collar };
+
+  return {
+    height: horizontal ? 0.95 : 2.4,
+    labelAnchor: [0, horizontal ? 1.15 : 2.55, 0],
+    ports: {},
+    rod,
+    rodTip,
+    body,
+    capTop,
+    capBottom,
+    collar,
+  };
 }
 
-function routerModel(materials, group) {
-  box(group, [1.65, 0.48, 0.95], [0, 0.65, 0], materials.dark);
-  box(group, [1.5, 0.26, 0.04], [0, 0.7, 0.49], materials.black);
-  for (let i = 0; i < 6; i += 1) {
-    box(group, [0.07, 0.08, 0.02], [-0.55 + i * 0.19, 0.68, 0.52], i < 2 ? materials.green : materials.metal);
-  }
-  box(group, [0.34, 0.06, 0.06], [0.52, 0.93, 0.37], materials.cyan);
-  box(group, [0.12, 0.1, 0.06], [-0.58, 0.98, 0.37], materials.green);
-  box(group, [1.2, 0.03, 0.78], [0, 0.43, 0], materials.black);
-  return { height: 1.05 };
-}
-
-function switchModel(materials, group) {
-  box(group, [1.8, 0.34, 0.95], [0, 0.55, 0], materials.dark);
-  box(group, [1.62, 0.12, 0.04], [0, 0.58, 0.49], materials.black);
-  for (let i = 0; i < 12; i += 1) {
-    const material = i === 3 ? materials.amber : i === 5 ? materials.violet : i < 8 ? materials.cyan : materials.metal;
-    box(group, [0.075, 0.075, 0.025], [-0.66 + i * 0.12, 0.58, 0.52], material);
-  }
-  box(group, [0.12, 0.08, 0.025], [0.76, 0.58, 0.52], materials.green);
-  box(group, [0.18, 0.06, 0.1], [-0.7, 0.78, 0.35], materials.green);
-  box(group, [0.2, 0.11, 0.08], [0.72, 0.78, 0.35], materials.violet);
-  return { height: 0.9 };
-}
-
-function firewallModel(materials, group, equipment) {
-  const accent = equipment.id === 'ftd-ot' ? materials.violet : materials.green;
-  box(group, [1.45, 0.56, 0.86], [0, 0.7, 0], materials.dark);
-  box(group, [1.25, 0.12, 0.04], [0, 0.8, 0.46], materials.black);
-  box(group, [0.07, 0.07, 0.02], [-0.44, 0.8, 0.49], materials.cyan);
-  box(group, [0.07, 0.07, 0.02], [-0.28, 0.8, 0.49], materials.amber);
-  box(group, [0.07, 0.07, 0.02], [0.28, 0.8, 0.49], accent);
-  box(group, [0.4, 0.16, 0.03], [0, 0.5, 0.47], materials.black);
-  box(group, [0.18, 0.04, 0.02], [0.42, 0.5, 0.5], accent);
-  return { height: 1.0 };
-}
-
+/** Raspberry Pi 3: PCB verde pequeña con conectores metálicos, sin caja. */
 function piModel(materials, group) {
-  box(group, [0.86, 0.1, 0.62], [0, 0.72, 0], materials.dark);
-  box(group, [0.56, 0.03, 0.38], [0, 0.79, 0.02], materials.violet);
-  box(group, [0.16, 0.07, 0.1], [-0.25, 0.82, 0.18], materials.black);
-  box(group, [0.14, 0.08, 0.08], [0.22, 0.82, 0.19], materials.black);
-  box(group, [0.2, 0.05, 0.12], [0.34, 0.79, -0.2], materials.cyan);
-  box(group, [0.05, 0.05, 0.02], [-0.38, 0.77, 0.29], materials.green);
-  return { height: 0.9 };
+  box(group, [0.86, 0.022, 0.62], [0, 0.05, 0], materials.pcb);
+  box(group, [0.30, 0.05, 0.26], [0.12, 0.086, -0.02], materials.dark);
+  box(group, [0.34, 0.06, 0.10], [-0.22, 0.09, 0.22], materials.lightMetal);
+  box(group, [0.20, 0.06, 0.14], [0.22, 0.09, 0.20], materials.lightMetal);
+  box(group, [0.12, 0.07, 0.10], [-0.34, 0.095, -0.18], materials.lightMetal);
+  box(group, [0.30, 0.014, 0.05], [0.02, 0.072, -0.27], materials.black);
+  for (let i = 0; i < 4; i += 1) {
+    box(group, [0.026, 0.08, 0.026], [-0.36 + i * 0.13, 0.11, -0.10], materials.lightMetal);
+  }
+  box(group, [0.03, 0.02, 0.03], [-0.34, 0.076, 0.24], materials.green);
+  return {
+    height: 0.16,
+    labelAnchor: [0, 0.42, 0],
+    ports: { eth0: [0.30, 0.09, 0.22] },
+  };
 }
 
+/** Host físico: una sola carcasa de hipervisor. */
 function hostModel(materials, group) {
   box(group, [0.9, 2.7, 0.9], [0, 1.35, 0], materials.dark);
   box(group, [0.72, 0.7, 0.04], [0, 1.78, 0.47], materials.black);
@@ -260,48 +277,100 @@ function hostModel(materials, group) {
   for (let i = 0; i < 4; i += 1) {
     box(group, [0.08, 0.08, 0.02], [-0.24 + i * 0.16, 0.62, 0.47], i === 0 ? materials.green : materials.metal);
   }
-  return { height: 2.7 };
+  return {
+    height: 2.7,
+    labelAnchor: [0, 3.0, 0],
+    ports: { nic20: [0, 1.2, 0.49] },
+  };
 }
 
+/**
+ * VM historian: tarjeta lógica anidada en el borde del host. Sin patas, sin
+ * chasis propio y sin puertos físicos; SQLite y API son piezas planas dentro
+ * de la tarjeta y conservan el ID `historian`.
+ */
 function historianModel(materials, group) {
-  box(group, [1.35, 1.5, 1.0], [0, 0.85, 0], materials.glass);
-  box(group, [1.16, 0.12, 0.04], [0, 1.35, 0.52], materials.black);
-  box(group, [0.48, 0.2, 0.06], [-0.3, 0.85, 0.53], materials.violet);
-  box(group, [0.34, 0.16, 0.06], [0.3, 0.85, 0.53], materials.green);
-  box(group, [0.1, 0.1, 0.02], [-0.48, 1.35, 0.55], materials.green);
-  cylinder(group, 0.2, 0.2, 0.34, [-0.32, 0.42, 0.28], materials.cyan, 14);
-  box(group, [0.3, 0.22, 0.24], [0.32, 0.42, 0.28], materials.violet);
-  box(group, [0.08, 0.08, 0.02], [0.56, 0.42, 0.42], materials.green);
-  return { height: 1.7 };
+  box(group, [0.72, 0.46, 0.05], [0.34, 1.32, 0], materials.glass);
+  box(group, [0.60, 0.36, 0.012], [0.34, 1.32, 0.032], materials.black);
+  box(group, [0.22, 0.10, 0.01], [0.22, 1.24, 0.042], materials.violet);
+  box(group, [0.22, 0.10, 0.01], [0.46, 1.42, 0.042], materials.green);
+  box(group, [0.06, 0.02, 0.01], [0.34, 1.10, 0.042], materials.cyan);
+  return {
+    height: 1.6,
+    labelAnchor: [0.34, 1.72, 0],
+    ports: {
+      virtio: [0.34, 1.32, 0.05],
+      api: [0.46, 1.42, 0.06],
+      sqlite: [0.22, 1.24, 0.06],
+    },
+  };
 }
 
+/** Salida de diseño del exportador: hoja baja, distinta de las fichas AWS. */
 function sidecarModel(materials, group) {
-  box(group, [0.85, 0.65, 0.58], [0, 0.6, 0], materials.dark);
-  box(group, [0.65, 0.08, 0.03], [0, 0.72, 0.31], materials.black);
-  box(group, [0.08, 0.08, 0.02], [-0.24, 0.72, 0.34], materials.amber);
-  box(group, [0.3, 0.04, 0.02], [0.12, 0.55, 0.32], materials.metal);
-  box(group, [0.16, 0.16, 0.03], [0, 0.4, 0.31], materials.cyan);
-  return { height: 0.85 };
+  box(group, [0.78, 0.05, 0.52], [0, 0.30, 0], materials.dark);
+  box(group, [0.64, 0.018, 0.40], [0.02, 0.345, 0.02], materials.lightMetal);
+  box(group, [0.06, 0.30, 0.06], [-0.30, 0.15, 0], materials.amber);
+  box(group, [0.30, 0.014, 0.04], [0.08, 0.36, 0.22], materials.amber);
+  return {
+    height: 0.4,
+    labelAnchor: [0, 0.62, 0],
+    ports: { out: [0.28, 0.36, 0.16] },
+  };
 }
 
+/** Firewall IT–Cloud de diseño: compuerta lógica, no un Firepower. */
 function cloudFirewallModel(materials, group) {
-  box(group, [1.15, 0.65, 0.72], [0, 0.62, 0], materials.dark);
-  box(group, [0.92, 0.1, 0.03], [0, 0.75, 0.38], materials.black);
-  box(group, [0.1, 0.1, 0.03], [-0.34, 0.75, 0.41], materials.amber);
-  box(group, [0.1, 0.1, 0.03], [0.1, 0.75, 0.41], materials.violet);
-  box(group, [0.3, 0.12, 0.03], [0.34, 0.5, 0.37], materials.amber);
-  return { height: 0.9 };
+  box(group, [0.06, 1.1, 0.06], [-0.42, 0.55, 0], materials.amber);
+  box(group, [0.06, 1.1, 0.06], [0.42, 0.55, 0], materials.amber);
+  box(group, [0.90, 0.02, 0.06], [0, 1.08, 0], materials.amber);
+  box(group, [0.78, 0.80, 0.01], [0, 0.60, 0], materials.glass);
+  box(group, [0.02, 0.76, 0.02], [0, 0.60, 0.02], materials.amber);
+  return {
+    height: 1.1,
+    labelAnchor: [0, 1.32, 0],
+    ports: { in: [0, 0.60, 0.08] },
+  };
 }
 
+/**
+ * Servicio AWS: ficha plana, sin chasis, LEDs ni conectores. El perfil del
+ * icono distingue ingesta, regla, función, almacenamiento y API.
+ */
 function awsModel(materials, group, equipment) {
-  const accent = equipment.id === 'dynamodb' ? materials.amber : equipment.id === 'lambda' ? materials.violet : materials.cyan;
-  box(group, [1.25, 0.62, 0.78], [0, 0.52, 0], materials.dark);
-  box(group, [0.98, 0.08, 0.03], [0, 0.6, 0.41], materials.black);
-  box(group, [0.18, 0.18, 0.03], [0, 0.78, 0.43], accent);
-  box(group, [0.64, 0.04, 0.02], [0, 0.47, 0.42], accent);
-  return { height: 0.8 };
+  const accent =
+    equipment.id === 'dynamodb' ? materials.amber : equipment.id === 'lambda' ? materials.violet : materials.cyan;
+  const id = equipment.id;
+
+  box(group, [1.12, 0.05, 0.66], [0, 0.06, 0], materials.dark);
+  box(group, [1.02, 0.012, 0.56], [0, 0.094, 0], materials.black);
+
+  if (id === 'iot-core') {
+    for (let i = 0; i < 3; i += 1) {
+      box(group, [0.36 - i * 0.10, 0.02, 0.30 - i * 0.07], [0, 0.105 + i * 0.004, 0.10], accent);
+    }
+  } else if (id === 'iot-rule') {
+    box(group, [0.30, 0.02, 0.05], [0.02, 0.105, 0.10], accent);
+    box(group, [0.16, 0.02, 0.05], [0.14, 0.105, -0.06], accent);
+    box(group, [0.16, 0.02, 0.05], [-0.10, 0.105, -0.06], accent);
+  } else if (id === 'lambda') {
+    box(group, [0.05, 0.02, 0.34], [0, 0.105, 0.02], accent);
+    box(group, [0.22, 0.02, 0.05], [0.08, 0.105, 0.18], accent);
+    box(group, [0.22, 0.02, 0.05], [0.08, 0.105, -0.14], accent);
+  } else if (id === 'dynamodb') {
+    for (let i = 0; i < 3; i += 1) {
+      box(group, [0.46, 0.014, 0.30], [0, 0.108 + i * 0.026, 0.06], i === 2 ? accent : materials.metal);
+    }
+  } else {
+    box(group, [0.04, 0.02, 0.34], [-0.16, 0.105, 0], accent);
+    box(group, [0.28, 0.02, 0.04], [-0.03, 0.105, 0.15], accent);
+    box(group, [0.28, 0.02, 0.04], [-0.03, 0.105, -0.15], accent);
+  }
+
+  return { height: 0.18, labelAnchor: [0, 0.34, 0], ports: {} };
 }
 
+/** Monitor de revisión local: pantalla, no un equipo de la celda. */
 function dashboardModel(materials, group) {
   box(group, [0.2, 0.9, 0.2], [0, 0.45, 0], materials.metal);
   box(group, [1.45, 0.9, 0.12], [0, 1.4, 0], materials.dark);
@@ -310,74 +379,73 @@ function dashboardModel(materials, group) {
   box(group, [0.55, 0.04, 0.02], [0, 1.48, 0.1], materials.green);
   box(group, [0.7, 0.04, 0.02], [0, 1.35, 0.1], materials.violet);
   box(group, [0.4, 0.04, 0.02], [0, 1.22, 0.1], materials.amber);
-  return { height: 1.9 };
+  return { height: 1.9, labelAnchor: [0, 2.1, 0], ports: {} };
 }
 
 function buildEquipment(equipment, materials, view) {
   const pose = equipmentPose(equipment);
   const group = new Group();
   group.position.set(pose.x, pose.y, pose.z);
+  group.name = equipment.id;
   group.userData.equipmentId = equipment.id;
   group.userData.terraceId = pose.terraceId;
+
   let model;
-  switch (equipment.kind) {
-    case 'plc':
-      model = plcModel(materials, group);
-      break;
-    case 'actuator':
-      model = actuatorModel(materials, group, equipment, view?.pistons?.[`piston${equipment.id.slice(-1)}_act`] || 'unknown');
-      break;
-    case 'router':
-      model = routerModel(materials, group);
-      break;
-    case 'switch':
-      model = switchModel(materials, group);
-      break;
-    case 'firewall':
-      model = equipment.id === 'cloud-firewall' ? cloudFirewallModel(materials, group) : firewallModel(materials, group, equipment);
-      break;
-    case 'pi':
-      model = piModel(materials, group);
-      break;
-    case 'host':
-      model = hostModel(materials, group);
-      break;
-    case 'historian':
-      model = historianModel(materials, group);
-      break;
-    case 'sidecar':
-      model = sidecarModel(materials, group);
-      break;
-    case 'aws':
-      model = awsModel(materials, group, equipment);
-      break;
-    case 'dashboard':
-      model = dashboardModel(materials, group);
-      break;
-    default:
-      model = { height: 1 };
+  if (equipment.kind === 'router') {
+    model = buildCisco1841(group, box, materials);
+    // El 1841 tiene el I/O en la trasera (-Z): giro 180° para que la cámara
+    // isométrica lo vea de frente. Sin espejo: solo rotación.
+    group.rotation.y = Math.PI;
+  } else if (equipment.kind === 'switch') {
+    // El Catalyst ya expone su frente de 24+2 RJ45 hacia +Z (cámara).
+    model = buildCatalyst2960(group, box, materials);
+  } else if (equipment.kind === 'firewall' && equipment.id !== 'cloud-firewall') {
+    model = buildFirepower1010(group, box, materials);
+    group.rotation.y = Math.PI;
+  } else {
+    switch (equipment.kind) {
+      case 'plc':
+        model = plcModel(materials, group);
+        break;
+      case 'actuator':
+        model = actuatorModel(
+          materials,
+          group,
+          equipment,
+          view?.pistons?.[`piston${equipment.id.slice(-1)}_act`] || 'unknown',
+        );
+        break;
+      case 'firewall':
+        model = cloudFirewallModel(materials, group);
+        break;
+      case 'pi':
+        model = piModel(materials, group);
+        break;
+      case 'host':
+        model = hostModel(materials, group);
+        break;
+      case 'historian':
+        model = historianModel(materials, group);
+        break;
+      case 'sidecar':
+        model = sidecarModel(materials, group);
+        break;
+      case 'aws':
+        model = awsModel(materials, group, equipment);
+        break;
+      case 'dashboard':
+        model = dashboardModel(materials, group);
+        break;
+      default:
+        model = { height: 1, labelAnchor: [0, 1.3, 0], ports: {} };
+    }
   }
 
-  const isCloud = equipment.sector === 'cloud';
-  const label = makeLabel(
-    equipment.label,
-    equipment.kind === 'aws' ? '#fbbf24' : equipment.kind === 'dashboard' ? '#c4b5fd' : '#cbd5e1',
-    {
-      scale: equipment.kind === 'aws' ? 1.75 : equipment.kind === 'actuator' ? 1.55 : isCloud ? 2.05 : 2.35,
-      fontSize: equipment.kind === 'aws' ? 34 : 38,
-    },
-  );
-  label.position.set(0, (model.height || 1) + 0.38, 0);
-  label.visible = false;
-  group.add(label);
-
-  for (const port of equipment.ports) {
-    const offset = PORT_OFFSETS[equipment.id]?.[port.id];
-    if (!offset) continue;
-    const portMaterial = port.evidence === EVIDENCE.PENDING ? materials.amber : port.logical ? materials.violet : materials.cyan;
-    const marker = box(group, [0.12, 0.1, 0.04], offset, portMaterial);
-    marker.userData.portId = port.id;
-  }
+  const height = model?.height || 1;
+  const anchor = model?.labelAnchor || [0, height + (ANCHOR_HEIGHT[equipment.kind] || 0.4), 0];
+  group.userData.labelAnchor = new Vector3(...anchor);
+  group.userData.height = height;
+  group.userData.ports = model?.ports || null;
 
   group.traverse((object) => {
     object.userData.equipmentId = equipment.id;
@@ -386,22 +454,23 @@ function buildEquipment(equipment, materials, view) {
       object.receiveShadow = false;
     }
   });
-  return { group, model, label };
+  return { group, model };
 }
 
-function portPoint(equipment, portId) {
+/** Punto de puerto en coordenadas mundo, ya rotado con su chasis. */
+function portPoint(equipment, portId, portWorld) {
+  const world = portWorld?.get(`${equipment.id}|${portId}`);
+  if (world) return world.clone();
   const base = equipmentPose(equipment);
-  const offset = PORT_OFFSETS[equipment.id]?.[portId];
-  if (offset) return new Vector3(base.x + offset[0], base.y + offset[1], base.z + offset[2]);
   return new Vector3(base.x, base.y + (ANCHOR_HEIGHT[equipment.kind] || 1.2), base.z);
 }
 
-function linkCurve(link) {
+function linkCurve(link, portWorld) {
   const from = equipmentById(link.from.equipmentId);
   const to = equipmentById(link.to.equipmentId);
   if (!from || !to) return null;
-  const start = portPoint(from, link.from.portId);
-  const end = portPoint(to, link.to.portId);
+  const start = portPoint(from, link.from.portId, portWorld);
+  const end = portPoint(to, link.to.portId, portWorld);
   const logical = link.type === 'logical';
   const mid = start.clone().add(end).multiplyScalar(0.5);
   mid.y += logical ? 1.25 : 0.22;
@@ -409,8 +478,8 @@ function linkCurve(link) {
   return new CatmullRomCurve3([start, mid, end], false, 'centripetal', 0.35);
 }
 
-function addLink(scene, link, materials) {
-  const curve = linkCurve(link);
+function addLink(scene, link, materials, portWorld) {
+  const curve = linkCurve(link, portWorld);
   if (!curve) return null;
   if (link.type === 'physical' && !link.portPending) {
     const geometry = new TubeGeometry(curve, 32, 0.035, 6, false);
@@ -453,6 +522,11 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
   const apiRef = useRef(null);
   const onSelectRef = useRef(onSelect);
   const onErrorRef = useRef(onError);
+  const labelNodes = useRef({});
+  const guideNodes = useRef({});
+  // null = comportamiento automático por foco; true/false = elección del usuario.
+  const [namesOverride, setNamesOverride] = useState(null);
+  const namesRef = useRef(null);
 
   useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => { stepRef.current = stepIndex; }, [stepIndex]);
@@ -461,6 +535,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     focusRef.current = focus;
     apiRef.current?.applyFocus(focus);
   }, [focus]);
+  useEffect(() => { namesRef.current = namesOverride; }, [namesOverride]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
 
@@ -482,15 +557,28 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     let disposed = false;
     let marker = null;
     let markerMaterial = null;
+    let viewWidth = 800;
+    let viewHeight = 520;
     const clock = new Clock();
     const raycaster = new Raycaster();
     const pointer = new Vector2();
     const equipmentGroups = new Map();
     const linkVisuals = new Map();
     const actuatorRods = new Map();
+    const portWorld = new Map();
+    const terraceLabels = [];
     const rings = [];
     let lastHighlightKey = '';
     let animationTime = 0;
+    const lastPlacement = {
+      x: Number.NaN,
+      y: Number.NaN,
+      z: Number.NaN,
+      zoom: Number.NaN,
+      width: 0,
+      height: 0,
+      modeKey: '',
+    };
 
     const disposeMaterial = (material) => {
       if (!material) return;
@@ -525,6 +613,136 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       }
     };
 
+    const hideLabel = (equipmentId) => {
+      const node = labelNodes.current?.[equipmentId];
+      if (node) {
+        node.style.opacity = '0';
+        node.style.visibility = 'hidden';
+      }
+      const guide = guideNodes.current?.[equipmentId];
+      if (guide) guide.setAttribute('opacity', '0');
+    };
+
+    /**
+     * Coloca las etiquetas DOM proyectando su anclaje 3D. Solo se llama
+     * cuando cambia la cámara, el tamaño del lienzo, el foco o el estado de
+     * nombres: no hay lecturas de layout ni setState por frame.
+     */
+    const placeLabels = (width, height) => {
+      if (!width || !height) return;
+      const mode = focusRef.current || 'all';
+      const namesOn = namesRef.current === null ? mode !== 'all' : namesRef.current;
+      camera.updateMatrixWorld();
+      scene.updateMatrixWorld(true);
+      const perTerrace = new Map();
+
+      for (const [equipmentId, group] of equipmentGroups.entries()) {
+        const node = labelNodes.current?.[equipmentId];
+        if (!node) continue;
+        const inFocus = mode !== 'all' && group.userData.terraceId === mode;
+        const visible = namesOn && (mode === 'all' || inFocus);
+        if (!visible) {
+          hideLabel(equipmentId);
+          continue;
+        }
+        const anchor = (group.userData.labelAnchor || new Vector3(0, 1.3, 0)).clone();
+        group.localToWorld(anchor);
+        const projected = anchor.project(camera);
+        if (projected.z < -1 || projected.z > 1) {
+          hideLabel(equipmentId);
+          continue;
+        }
+        const px = (projected.x * 0.5 + 0.5) * width;
+        const py = (-projected.y * 0.5 + 0.5) * height;
+        const lines = equipmentLabelLines(equipmentId);
+        const metrics = labelMetrics(lines);
+        const terraceId = group.userData.terraceId;
+        if (!perTerrace.has(terraceId)) perTerrace.set(terraceId, []);
+        perTerrace.get(terraceId).push({
+          equipmentId,
+          node,
+          guide: guideNodes.current?.[equipmentId] || null,
+          px,
+          py,
+          width: metrics.width,
+          height: metrics.height,
+        });
+      }
+
+      // En vista general todas las etiquetas compiten por la misma pantalla:
+      // se resuelven juntas. En foco, cada bahía se ordena por separado.
+      const resolveGroups =
+        mode === 'all'
+          ? [['__all', Array.from(perTerrace.values()).flat(), terraceLabels]]
+          : Array.from(perTerrace.entries()).map(([terraceId, items]) => [
+              terraceId,
+              items,
+              terraceLabels.filter((entry) => entry.terraceId === terraceId),
+            ]);
+
+      for (const [, items, titles] of resolveGroups) {
+        const obstacles = [];
+        for (const title of titles) {
+          const projectedTitle = title.sprite.position.clone().project(camera);
+          if (projectedTitle.z > -1 && projectedTitle.z < 1) {
+            const tx = (projectedTitle.x * 0.5 + 0.5) * width;
+            const ty = (-projectedTitle.y * 0.5 + 0.5) * height;
+            obstacles.push({ left: tx - 100, top: ty - 16, width: 200, height: 32 });
+          }
+        }
+
+        const placed = obstacles.slice();
+        items.sort((a, b) => a.py - b.py);
+        for (const item of items) {
+          let left = clampValue(item.px - item.width / 2, LABEL_MARGIN, width - LABEL_MARGIN - item.width);
+          let top = clampValue(item.py - item.height - 10, LABEL_MARGIN, height - LABEL_MARGIN - item.height);
+
+          for (let pass = 0; pass < 24; pass += 1) {
+            const collision = placed.find((box2) =>
+              boxesOverlap({ left, top, width: item.width, height: item.height }, box2),
+            );
+            if (!collision) break;
+            top = collision.top + collision.height + 4;
+            if (top + item.height > height - LABEL_MARGIN) {
+              top = height - LABEL_MARGIN - item.height;
+              for (let back = 0; back < 16; back += 1) {
+                const below = placed.find((box2) =>
+                  boxesOverlap({ left, top, width: item.width, height: item.height }, box2),
+                );
+                if (!below) break;
+                top = below.top - item.height - 4;
+              }
+              break;
+            }
+          }
+
+          item.left = Math.round(left);
+          item.top = Math.round(clampValue(top, LABEL_MARGIN, height - LABEL_MARGIN - item.height));
+          placed.push({ left: item.left, top: item.top, width: item.width, height: item.height });
+        }
+
+        for (const item of items) {
+          item.node.style.transform = `translate3d(${item.left}px, ${item.top}px, 0)`;
+          item.node.style.opacity = '1';
+          item.node.style.visibility = 'visible';
+          if (item.guide) {
+            const cx = item.left + item.width / 2;
+            const cy = item.top + item.height + 2;
+            const distance = Math.hypot(item.px - cx, item.py - cy);
+            if (distance > 14) {
+              item.guide.setAttribute('x1', cx.toFixed(1));
+              item.guide.setAttribute('y1', cy.toFixed(1));
+              item.guide.setAttribute('x2', item.px.toFixed(1));
+              item.guide.setAttribute('y2', item.py.toFixed(1));
+              item.guide.setAttribute('opacity', '0.5');
+            } else {
+              item.guide.setAttribute('opacity', '0');
+            }
+          }
+        }
+      }
+    };
+
     const applyHighlights = () => {
       const currentStep = stepAt(stepRef.current);
       const activeEquipment = currentStep?.equipmentId || null;
@@ -555,17 +773,6 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         ring.visible = isSelected || isActive;
         ring.material.color.setHex(isActive ? 0x38bdf8 : 0xfbbf24);
         ring.material.opacity = isSelected ? 0.95 : 0.7;
-      }
-
-      // Rótulos de equipo: ocultos salvo el activo, el seleccionado o los de
-      // la terraza enfocada (lectura secundaria).
-      for (const [equipmentId, group] of equipmentGroups.entries()) {
-        const sprite = group.children.find((child) => child.isSprite);
-        if (!sprite) continue;
-        const inFocus = focusRef.current !== 'all' && group.userData.terraceId === focusRef.current;
-        // In overview the active and selected names live in a fixed HTML strip,
-        // so a sector heading can never cover the name of the highlighted unit.
-        sprite.visible = inFocus;
       }
 
       if (marker) {
@@ -604,6 +811,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       const rim = new DirectionalLight(0x38bdf8, 0.34);
       rim.position.set(-9, 7, -9);
       scene.add(rim);
+      // Relleno lateral para las caras de I/O de los Cisco.
+      const sideFill = new DirectionalLight(0xc7ddff, 0.32);
+      sideFill.position.set(14, 5, 3);
+      scene.add(sideFill);
       scene.add(new AmbientLight(0x1e293b, 0.32));
       // Relleno moderado: una sola luz suave en vez de cuatro PointLight por
       // terraza, que saturaban la carga y lavaban el contraste de superficies.
@@ -658,6 +869,24 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         });
         terraceLabel.position.set(terrace.centerX, terrace.height + 3.55, terrace.centerZ);
         scene.add(terraceLabel);
+        terraceLabels.push({ terraceId: terrace.id, sprite: terraceLabel });
+
+        // Cloud: separa la banda de salida IT–Cloud de la isla lógica AWS.
+        if (terrace.id === 'cloud') {
+          const divider = new Mesh(
+            new BoxGeometry(terrace.width * 0.86, 0.012, 0.02),
+            new MeshStandardMaterial({
+              color: 0xf59e0b,
+              emissive: 0xf59e0b,
+              emissiveIntensity: 0.25,
+              transparent: true,
+              opacity: 0.5,
+            }),
+          );
+          divider.position.set(terrace.centerX, terrace.height + 0.012, terrace.z + terrace.depth * 0.65);
+          divider.raycast = () => {};
+          scene.add(divider);
+        }
       }
 
       // Bastidor ligero que abarca los tres actuadores de OT: solo marco, sin
@@ -670,10 +899,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         opacity: 0.85,
       });
       const rack = new Group();
-      const rackMinX = 0.72;
-      const rackMaxX = 1.98;
-      const rackMinZ = 3.42;
-      const rackMaxZ = 5.72;
+      const rackMinX = -0.9;
+      const rackMaxX = 2.9;
+      const rackMinZ = 3.75;
+      const rackMaxZ = 5.85;
       const rackHeight = 2.02;
       const post = 0.055;
       for (const [px, pz] of [
@@ -705,6 +934,19 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         }
         scene.add(built.group);
 
+        // Puertos del modelo local → mundo, con la misma matriz (y giro) del
+        // chasis. Así el cable y el marcador quedan en la boca real.
+        const ports = built.group.userData.ports;
+        if (ports) {
+          built.group.updateMatrixWorld(true);
+          for (const [portId, local] of Object.entries(ports)) {
+            portWorld.set(
+              `${equipment.id}|${portId}`,
+              new Vector3(local[0], local[1], local[2]).applyMatrix4(built.group.matrixWorld),
+            );
+          }
+        }
+
         const ring = new Mesh(
           new RingGeometry(0.64, 0.78, 48),
           new MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8, side: DoubleSide, depthTest: false }),
@@ -729,7 +971,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       }
 
       for (const link of LINKS) {
-        const visual = addLink(scene, link, materials);
+        const visual = addLink(scene, link, materials, portWorld);
         if (visual) linkVisuals.set(link.id, visual);
         if (visual && LINK_LABEL_IDS.has(link.id)) {
           const label = makeLabel(link.label, link.type === 'logical' ? '#fbbf24' : '#94a3b8', {
@@ -791,6 +1033,8 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           host.dataset.focus = mode;
           host.dataset.zoom = String(camera.zoom);
         }
+        lastHighlightKey = '';
+        placeLabels(viewWidth, viewHeight);
       };
 
       // F1: encuadra midiendo en una copia de la cámara, sin tocar pose ni zoom vivos.
@@ -809,10 +1053,11 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
       };
 
       const resize = () => {
-        const width = host.clientWidth || 800;
-        const height = host.clientHeight || 520;
-        renderer.setSize(width, height, false);
-        measureFrustum(width, height);
+        viewWidth = host.clientWidth || 800;
+        viewHeight = host.clientHeight || 520;
+        renderer.setSize(viewWidth, viewHeight, false);
+        measureFrustum(viewWidth, viewHeight);
+        placeLabels(viewWidth, viewHeight);
       };
       resizeHandler = resize;
       if (typeof ResizeObserver !== 'undefined') {
@@ -875,9 +1120,11 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           marker.position.set(point.x, point.y + 0.15, point.z);
         } else if (marker) {
           const equipment = equipmentById(stepAt(stepRef.current).equipmentId);
-          if (equipment) {
-            const pose = equipmentPose(equipment);
-            marker.position.set(pose.x, pose.y + (ANCHOR_HEIGHT[equipment.kind] || 1.2) + 0.3, pose.z);
+          const group = equipment ? equipmentGroups.get(equipment.id) : null;
+          if (group) {
+            const anchor = (group.userData.labelAnchor || new Vector3(0, 1.3, 0)).clone();
+            group.localToWorld(anchor);
+            marker.position.set(anchor.x, anchor.y + 0.2, anchor.z);
           }
         }
 
@@ -897,6 +1144,28 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           actuator.tip.position.y = 1.05 + 0.95 * rodScale;
         }
 
+        // Las etiquetas solo se reproyectan si cambió cámara, tamaño, foco o
+        // el estado de nombres; sin lecturas de layout por frame.
+        const modeKey = `${focusRef.current || 'all'}|${namesRef.current === null ? 'auto' : namesRef.current}`;
+        const moved =
+          Math.abs(camera.position.x - lastPlacement.x) > 1e-3 ||
+          Math.abs(camera.position.y - lastPlacement.y) > 1e-3 ||
+          Math.abs(camera.position.z - lastPlacement.z) > 1e-3 ||
+          Math.abs(camera.zoom - lastPlacement.zoom) > 1e-4 ||
+          viewWidth !== lastPlacement.width ||
+          viewHeight !== lastPlacement.height ||
+          modeKey !== lastPlacement.modeKey;
+        if (moved) {
+          lastPlacement.x = camera.position.x;
+          lastPlacement.y = camera.position.y;
+          lastPlacement.z = camera.position.z;
+          lastPlacement.zoom = camera.zoom;
+          lastPlacement.width = viewWidth;
+          lastPlacement.height = viewHeight;
+          lastPlacement.modeKey = modeKey;
+          placeLabels(viewWidth, viewHeight);
+        }
+
         renderer.render(scene, camera);
       };
       render();
@@ -908,13 +1177,16 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     return cleanup;
   }, []);
 
+  const autoNames = focus !== 'all';
+  const namesActive = namesOverride === null ? autoNames : namesOverride;
+
   return (
-    <div
-      style={{ position: 'absolute', inset: 0 }}
-      role="img"
-      aria-label={`Vista 3D del recorrido físico y lógico de la telemetría. ${view?.labels?.status || 'Sin lectura'}. ${view?.labels?.freshness || ''}. Modelo representativo.`}
-      data-twin-route-3d="1"
-    >
+    <div style={{ position: 'absolute', inset: 0 }} data-twin-route-3d="1">
+      <div
+        role="img"
+        aria-label={`Vista 3D del recorrido físico y lógico de la telemetría. ${view?.labels?.status || 'Sin lectura'}. ${view?.labels?.freshness || ''}. Modelo representativo.`}
+        style={{ position: 'absolute', inset: 0 }}
+      >
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} aria-hidden="true" />
       <div style={badgeStyle}>3D · RECORRIDO · MODELO REPRESENTATIVO</div>
       <div style={readingBadgeStyle} data-testid="route-active-label">
@@ -923,7 +1195,60 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
           <div>Inspección: {equipmentById(selectedId)?.label}</div>
         )}
       </div>
+      <div style={labelLayerStyle} aria-hidden="true">
+        <svg style={guideLayerStyle} aria-hidden="true">
+          {EQUIPMENT.map((equipment) => (
+            <line
+              key={equipment.id}
+              ref={(node) => {
+                if (node) guideNodes.current[equipment.id] = node;
+              }}
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="0"
+              stroke="#64748b"
+              strokeWidth="1"
+              strokeDasharray="2 3"
+              opacity="0"
+            />
+          ))}
+        </svg>
+        {EQUIPMENT.map((equipment) => {
+          const lines = equipmentLabelLines(equipment.id);
+          const metrics = labelMetrics(lines);
+          return (
+            <div
+              key={equipment.id}
+              ref={(node) => {
+                if (node) labelNodes.current[equipment.id] = node;
+              }}
+              data-testid="route-equipment-label"
+              data-equipment-id={equipment.id}
+              style={{
+                ...labelBoxStyle,
+                width: metrics.width,
+                height: metrics.height,
+                borderColor: equipmentLabelTone(equipment.id),
+              }}
+            >
+              <span style={labelTitleStyle}>{lines[0]}</span>
+              {lines.length > 1 ? <span style={labelSubStyle}>{lines[1]}</span> : null}
+            </div>
+          );
+        })}
+      </div>
       <div style={hintStyle}>Arrastra para orbitar · clic en un equipo para inspeccionar</div>
+      </div>
+      <button
+        type="button"
+        data-testid="route-toggle-names"
+        aria-pressed={namesActive}
+        onClick={() => setNamesOverride(!namesActive)}
+        style={toggleStyle}
+      >
+        Nombres de equipos
+      </button>
     </div>
   );
 }
@@ -932,6 +1257,7 @@ const badgeStyle = {
   position: 'absolute',
   top: 10,
   left: 10,
+  zIndex: 3,
   padding: '3px 7px',
   borderRadius: 4,
   background: 'rgba(8, 16, 31, 0.86)',
@@ -953,10 +1279,77 @@ const readingBadgeStyle = {
   overflowWrap: 'anywhere',
 };
 
+const toggleStyle = {
+  position: 'absolute',
+  top: 10,
+  right: 10,
+  zIndex: 4,
+  padding: '4px 9px',
+  borderRadius: 4,
+  background: 'rgba(8, 16, 31, 0.88)',
+  border: '1px solid #334155',
+  color: '#c7d2fe',
+  fontSize: 12,
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  lineHeight: '16px',
+  cursor: 'pointer',
+};
+
+const labelLayerStyle = {
+  position: 'absolute',
+  inset: 0,
+  overflow: 'hidden',
+  pointerEvents: 'none',
+  zIndex: 2,
+};
+
+const guideLayerStyle = {
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  pointerEvents: 'none',
+  overflow: 'visible',
+};
+
+const labelBoxStyle = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  boxSizing: 'border-box',
+  padding: '3px 7px',
+  borderRadius: 4,
+  border: '1px solid #334155',
+  background: 'rgba(8, 16, 31, 0.88)',
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontSize: 12,
+  lineHeight: '14px',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  pointerEvents: 'none',
+  opacity: 0,
+  visibility: 'hidden',
+  transition: 'opacity 120ms linear',
+};
+
+const labelTitleStyle = {
+  display: 'block',
+  fontSize: 12,
+  fontWeight: 600,
+  color: '#e2f4ff',
+};
+
+const labelSubStyle = {
+  display: 'block',
+  fontSize: 12,
+  color: '#a5b4c8',
+};
+
 const hintStyle = {
   position: 'absolute',
   right: 10,
   bottom: 10,
+  zIndex: 3,
   padding: '3px 7px',
   borderRadius: 4,
   background: 'rgba(8, 16, 31, 0.78)',

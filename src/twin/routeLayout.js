@@ -1,11 +1,15 @@
 /**
- * TWIN-03.3 · layout de terrazas (solo presentación).
+ * TWIN-04.2 · layout de terrazas (solo presentación).
  *
  * No cambia IDs, puertos, pasos, enlaces ni inventario: es un mapa visual
  * distinto del sector funcional de `route.js`. Y es altura (Three.js); x/z
  * son planta. Las cuatro terrazas se separan con hueco y suben de cota en
  * diagonal: OT abajo-izquierda, IDMZ intermedia, IT arriba-derecha y Cloud
  * compacto al costado derecho.
+ *
+ * TWIN-04.2 ensancha OT e IDMZ para que las envolventes reales de 04.1
+ * (1841 343×274 mm, Catalyst 444.5 mm, Firepower 199×205 mm) no se solapen:
+ * dos filas paralelas, routers/switch atrás y firewalls/Pi delante.
  */
 import { Vector3 } from 'three';
 
@@ -25,14 +29,14 @@ export const TERRACES = Object.freeze([
     label: '00 · OT',
     color: '#38bdf8',
     accent: 0x0ea5e9,
-    x: -1.4,
-    z: 3.4,
-    width: 3.6,
-    depth: 2.4,
+    x: -2.4,
+    z: 3.5,
+    width: 5.4,
+    depth: 2.6,
     height: 0,
     thickness: 0.18,
     weight: 1.35,
-    focusZoom: 1.9,
+    focusZoom: 1.7,
   },
   {
     id: 'idmz',
@@ -41,14 +45,14 @@ export const TERRACES = Object.freeze([
     label: '01 · TRANSPORTE / IDMZ',
     color: '#a78bfa',
     accent: 0x7c3aed,
-    x: -2.0,
-    z: 0.4,
-    width: 6.8,
-    depth: 2.6,
+    x: -2.6,
+    z: -0.7,
+    width: 8.4,
+    depth: 3.9,
     height: 0.24,
     thickness: 0.18,
     weight: 1.15,
-    focusZoom: 1.5,
+    focusZoom: 1.22,
   },
   {
     id: 'it',
@@ -57,8 +61,8 @@ export const TERRACES = Object.freeze([
     label: '02 · IT',
     color: '#34d399',
     accent: 0x10b981,
-    x: 0.7,
-    z: -3.0,
+    x: 0.9,
+    z: -3.2,
     width: 3.6,
     depth: 2.4,
     height: 0.48,
@@ -73,14 +77,14 @@ export const TERRACES = Object.freeze([
     label: '03 · CLOUD',
     color: '#fbbf24',
     accent: 0xf59e0b,
-    x: 4.8,
-    z: -6.65,
-    width: 5.0,
+    x: 5.6,
+    z: -6.9,
+    width: 5.6,
     depth: 3.0,
     height: 1.68,
     thickness: 0.18,
     weight: 0.85,
-    focusZoom: 1.6,
+    focusZoom: 1.55,
   },
 ].map((terrace) => ({
   ...terrace,
@@ -98,44 +102,50 @@ export const TERRACES_BY_ID = Object.freeze(
 /**
  * Posición de presentación por ID de equipo. `y` es la cota superior de su
  * terraza: todo el chasis (y sus anclajes) sube con la tarima.
+ *
+ * OT: PLC a la izquierda; actuador 1 horizontal delante y los dos verticales
+ * a la derecha, sin solapar chasis ni plataformas.
+ * IDMZ: fila posterior (routers + Catalyst) y fila delantera (FTD + Pi) con
+ * los puertos de I/O mirando a la cámara.
  */
 export const LAYOUT = Object.freeze({
-  plc: { terrace: 'ot', x: -0.45, z: 4.6 },
+  plc: { terrace: 'ot', x: -1.6, z: 4.35 },
 
-  'actuator-1': { terrace: 'ot', x: 1.35, z: 3.95 },
-  'actuator-2': { terrace: 'ot', x: 1.35, z: 4.6 },
-  'actuator-3': { terrace: 'ot', x: 1.35, z: 5.25 },
+  'actuator-1': { terrace: 'ot', x: -0.75, z: 5.4 },
+  'actuator-2': { terrace: 'ot', x: 2.35, z: 4.05 },
+  'actuator-3': { terrace: 'ot', x: 2.35, z: 5.45 },
 
-  'router-ot': { terrace: 'idmz', x: -0.85, z: 1.05 },
-  'router-enlace': { terrace: 'idmz', x: 1.4, z: 1.05 },
-  switch: { terrace: 'idmz', x: 3.65, z: 1.05 },
-  'ftd-ot': { terrace: 'idmz', x: -0.85, z: 2.2 },
-  'ftd-it': { terrace: 'idmz', x: 1.4, z: 2.2 },
-  broker: { terrace: 'idmz', x: 3.65, z: 2.2 },
+  'router-ot': { terrace: 'idmz', x: -1.0, z: 0.45 },
+  'router-enlace': { terrace: 'idmz', x: 1.2, z: 0.45 },
+  switch: { terrace: 'idmz', x: 3.95, z: 0.45 },
+  'ftd-ot': { terrace: 'idmz', x: -1.0, z: 2.35 },
+  'ftd-it': { terrace: 'idmz', x: 1.2, z: 2.35 },
+  broker: { terrace: 'idmz', x: 3.95, z: 2.35 },
 
-  host: { terrace: 'it', x: 1.6, z: -1.8 },
-  historian: { terrace: 'it', x: 3.25, z: -1.8 },
+  host: { terrace: 'it', x: 1.55, z: -2.0 },
+  // Tarjeta de VM anidada en el borde derecho del host.
+  historian: { terrace: 'it', x: 2.0, z: -2.0 },
 
   // Banda de salida (delante) separada de la banda de servicios (detrás).
-  sidecar: { terrace: 'cloud', x: 5.5, z: -4.20 },
-  'cloud-firewall': { terrace: 'cloud', x: 7.1, z: -4.20 },
+  sidecar: { terrace: 'cloud', x: 6.3, z: -4.45 },
+  'cloud-firewall': { terrace: 'cloud', x: 7.9, z: -4.45 },
 
-  'iot-core': { terrace: 'cloud', x: 5.8, z: -6.10 },
-  'iot-rule': { terrace: 'cloud', x: 7.3, z: -6.10 },
-  lambda: { terrace: 'cloud', x: 8.8, z: -6.10 },
-  dynamodb: { terrace: 'cloud', x: 5.8, z: -5.20 },
-  'cloud-api': { terrace: 'cloud', x: 7.3, z: -5.20 },
-  dashboard: { terrace: 'cloud', x: 8.8, z: -5.20 },
+  'iot-core': { terrace: 'cloud', x: 6.6, z: -6.35 },
+  'iot-rule': { terrace: 'cloud', x: 8.1, z: -6.35 },
+  lambda: { terrace: 'cloud', x: 9.6, z: -6.35 },
+  dynamodb: { terrace: 'cloud', x: 6.6, z: -5.45 },
+  'cloud-api': { terrace: 'cloud', x: 8.1, z: -5.45 },
+  dashboard: { terrace: 'cloud', x: 9.6, z: -5.45 },
 });
 
 /** Caja envolvente del layout, con margen para rótulos de terraza. */
 export const LAYOUT_BOUNDS = Object.freeze({
-  minX: -2.3,
-  maxX: 10.1,
+  minX: -3.0,
+  maxX: 11.6,
   minY: -0.2,
-  maxY: 5.6,
-  minZ: -6.95,
-  maxZ: 6.1,
+  maxY: 6.0,
+  minZ: -7.2,
+  maxZ: 6.4,
 });
 
 export function equipmentPose(equipment) {
