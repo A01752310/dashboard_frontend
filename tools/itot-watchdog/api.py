@@ -236,7 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         summary = self.server.collector.summary()
         metrics = self.server.store.metrics()
         summary["open_incidents"] = metrics["by_status"].get("open", 0)
-        summary["status"] = "ok"
+        open_severity = metrics.get("open_by_severity", {})
+        summary["status"] = ("critical" if open_severity.get("critical")
+                             else "warning" if open_severity.get("warning")
+                             else "ok")
         summary["uptime_s"] = round(time.time() - self.server.started_wall, 1)
         summary["version"] = "1.0"
         return summary

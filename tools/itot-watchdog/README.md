@@ -67,6 +67,55 @@ GET /metrics
 GET /export.csv?status=all
 ```
 
+## Publicación al dashboard
+
+El watchdog puede publicar su instantánea por MQTT/TLS al tema
+`ciberseguridad/itot/watchdog`. El puente de la EC2 la reenvía en
+`GET /api/watchdog` y el dashboard la muestra en la sección **Salud IT/OT**.
+El dashboard no consulta el host directamente.
+
+En `config.json`:
+
+```json
+"publish": {
+  "enabled": true,
+  "endpoint": "a30o4ckcizie34-ats.iot.us-east-2.amazonaws.com",
+  "port": 8883,
+  "topic": "ciberseguridad/itot/watchdog",
+  "client_id": "itot-watchdog-publisher",
+  "ca": "/etc/itot-certs/AmazonRootCA1.pem",
+  "cert": "/etc/itot-certs/device.pem.crt",
+  "key": "/etc/itot-certs/private.pem.key",
+  "interval_s": 5,
+  "qos": 1,
+  "retain": true
+}
+```
+
+- Requiere `paho-mqtt` (el mismo cliente que usa el emisor).
+- Si falta `paho-mqtt` o la configuración, el watchdog sigue funcionando y
+  solo desactiva la publicación.
+- El certificado necesita `iot:Publish` sobre
+  `topic/ciberseguridad/itot/watchdog`; el puente necesita `iot:Subscribe` e
+  `iot:Receive` sobre el mismo tema.
+- `retain: true` deja el último estado disponible para el puente al
+  reconectar. La marca de frescura se calcula con `generated_at`.
+
+Contrato publicado (v1):
+
+```json
+{
+  "schema": 1,
+  "kind": "itot-watchdog",
+  "generated_at": "2026-12-04T14:00:00.000Z",
+  "host": "host-ot",
+  "status": "ok|warning|critical",
+  "health": {"historian_ok": true, "mqtt_connected": true, "plc_age_s": 2},
+  "metrics": {"open": 0, "critical": 0, "warning": 0},
+  "incidents": []
+}
+```
+
 ## Historial
 
 - `incidents.jsonl`: una línea JSON canónica por evento (`opened`, `updated`,
@@ -88,6 +137,7 @@ GET /export.csv?status=all
   puede ver su espacio libre. Solo mide el disco del host.
 - No reemplaza el `message_audit` del Historian: ese sigue siendo la evidencia
   forense de cada mensaje rechazado o duplicado.
-- Para la nube, el build vivo del dashboard y un endpoint de incidentes en la
-  EC2 son un corte aparte; esta versión guarda y muestra el historial en el
-  host.
+- La instantánea publicada es una foto del estado, no un flujo de eventos: el
+  dashboard muestra los incidentes abiertos y su último aviso, no todo el
+  historial. El historial completo sigue en `incidents.jsonl` y en la UI local
+  del host.

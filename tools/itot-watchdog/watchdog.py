@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from api import serve
+from publisher import WatchdogPublisher, build_snapshot
 from rules import (Finding, RuleEngine, SEVERITY_BY_RULE, SEVERITY_CRITICAL,
                    SEVERITY_WARNING, parse_ts, utc_now)
 from store import IncidentStore
@@ -96,6 +97,11 @@ def load_config(path: str | None) -> dict[str, Any]:
     config["storage"]["dir"] = os.path.expanduser(config["storage"]["dir"])
     for key in ("state_path", "log_path", "pid_path"):
         config["emitter"][key] = os.path.expanduser(config["emitter"][key])
+    publish = config.get("publish")
+    if isinstance(publish, dict):
+        for key in ("ca", "cert", "key"):
+            if isinstance(publish.get(key), str):
+                publish[key] = os.path.expanduser(publish[key])
     return config
 
 
@@ -448,11 +454,13 @@ def main(argv: list[str] | None = None) -> int:
         config["thresholds"].get("heartbeat_s", 30)),
         float(config["thresholds"].get("startup_grace_s", 30)))
     collector = Collector(config, engine, manager)
+    publisher = WatchdogPublisher(config, collector, store)
 
     if args.once:
         result = collector.poll_once()
         print(json.dumps({"poll": result,
                           "health": collector.summary(),
+                          "snapshot": build_snapshot(collector, store),
                           "open": store.list_incidents(status="open", limit=50)},
                          ensure_ascii=False, indent=2))
         store.close()
@@ -471,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         LOG.info("API en http://%s:%s/", config["bind"], config["port"])
 
+    publisher.start()
+
     stop = threading.Event()
 
     def _signal(_signum, _frame):
@@ -488,8 +498,10 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # noqa: BLE001
                 LOG.exception("fallo de pasada: %s", exc)
                 collector.last_error = f"{type(exc).__name__}: {exc}"
+            publisher.publish()
             stop.wait(interval)
     finally:
+        publisher.stop()
         if server is not None:
             server.shutdown()
             server.server_close()

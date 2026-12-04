@@ -104,8 +104,11 @@ Se ejecutaron 11 pruebas Node y 6 pruebas Python: contrato, transición, vacío,
 - `src/core.js`: normalización, búfer y estados comprobables sin navegador.
 - `src/api.js`: adaptador de consulta para el montaje.
 - `src/config.js`: configuración pública; simulación activa por defecto.
+- `src/watchdog.js`, `src/useWatchdog.js`, `src/WatchdogPanel.jsx`: vista de salud de la cadena IT/OT.
 - `src/styles.css`: escritorio, móvil, foco de teclado y reducción de movimiento.
 - `server.py`: servidor del build y proxy opcional.
+- `tools/itot-bridge/`: puente MQTT de la EC2 (`/api/telemetry`, `/api/watchdog`).
+- `tools/itot-watchdog/`: watchdog de solo lectura del host.
 - `tests/`: pruebas sin hardware ni servicios externos.
 - [Handoff](HANDOFF_Dashboard_ITOT_2026-11-19.md), [fixture](fixtures/telemetry-INTEGRACION-001.json) y [arquitectura de referencia](Reto_ITOT_Arquitectura_Consolidada.md), conservados.
 
@@ -118,3 +121,22 @@ python3 server.py --backend aws --aws-profile ciberseguridad --enable-api
 ```
 
 Abrir `http://127.0.0.1:8080/?sim=0&run_id=INTEGRACION-001`. Se consulta AWS mediante firma IAM en el servidor local; no se entregan credenciales a React. Los dos registros siguen siendo datos de prueba y el banner lo indica. La prueba física PLC/Historian sigue pendiente.
+
+## Salud de la cadena IT/OT
+
+La sección **Salud IT/OT** del dashboard muestra el estado que publica el
+watchdog del host: PLC/Historian, broker MQTT, emisor, nube AWS, puerto 8081 e
+incidentes abiertos. Es informativa y de solo lectura.
+
+```text
+host (watchdog) --MQTT/TLS--> AWS IoT Core --MQTT/TLS--> EC2 (puente) --HTTP--> React
+```
+
+- `tools/itot-watchdog/`: observa y publica la instantánea `itot-watchdog` v1
+  en `ciberseguridad/itot/watchdog`.
+- `tools/itot-bridge/`: se suscribe al tema y expone `GET /api/watchdog`.
+- El frontend consulta `/api/watchdog` cada 2 s y marca el estado como
+  obsoleto si el último latido supera los 30 s.
+
+Si el host no publica, la vista lo dice explícitamente: **Watchdog sin
+conexión**. No se rellenan valores supuestos.
