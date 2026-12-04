@@ -1,0 +1,42 @@
+{
+  "bind": "127.0.0.1",
+  "port": 19090,
+  "poll_interval_s": 1.0,
+  "historian": {
+    "health_url": "http://historian.example/health",
+    "telemetry_url": "http://historian.example/telemetry?limit=50",
+    "tcp_host": "historian.example",
+    "tcp_port": 8081,
+    "run_id": "RUN-ID",
+    "source": "PLC-SOURCE",
+    "required_tags": ["piston1_act", "piston2_act", "piston3_act"]
+  },
+  "cloud": {
+    "health_url": "http://cloud.example/api/health",
+    "lag_after_s": 60
+  },
+  "emitter": {
+    "state_path": "~/.local/state/itot-emisor/estado.json",
+    "log_path": "~/itot-emisor/pkg/emisor.log",
+    "pid_path": "~/itot-emisor/pkg/emisor.pid",
+    "lag_after_s": 30,
+    "error_window_lines": 30
+  },
+  "thresholds": {
+    "api_down_after_s": 5,
+    "mqtt_down_after_s": 10,
+    "startup_grace_s": 30,
+    "source_silent_min_s": 30,
+    "source_silent_factor": 3,
+    "nominal_interval_s": 60,
+    "stuck_after_s": 300,
+    "cloud_lag_s": 60,
+    "discrete_hold_s": 60,
+    "heartbeat_s": 30
+  },
+  "storage": {
+    "dir": "~/.local/state/itot-watchdog",
+    "retention_days": 90,
+    "min_free_gb": 1.0
+  }
+}

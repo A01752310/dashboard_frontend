@@ -654,6 +654,12 @@ export default function PneumaticDigitalTwin({ view, motionMs = 550, playback = 
                 </span>
               ))}
             </div>
+            <p style={styles.routeFinePrint}><strong>● Lectura activa:</strong> marcador y realce del enlace o equipo del paso; no es cableado adicional.</p>
+            <ul style={{ ...styles.routeFinePrint, paddingInlineStart: 20 }} aria-label="Evidencias de validación">
+              <li><strong>Validación local:</strong> recepción, persistencia y API del Historian comprobadas en la integración local.</li>
+              <li><strong>Smoke sintético AWS:</strong> ingesta sintética validada; no acredita la lectura desde OT.</li>
+              <li><strong>Lectura real hasta el dashboard cloud:</strong> pendiente de acreditar.</li>
+            </ul>
             <p style={styles.routeFinePrint}>{ROUTE_META.note}</p>
             <p style={styles.routeFinePrint}>
               Alcance excluido: {ROUTE_META.outOfScope.join(' · ')}. Los puertos marcados «Por confirmar» no se presentan como cotejados.

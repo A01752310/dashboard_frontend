@@ -109,7 +109,6 @@ export const EQUIPMENT = Object.freeze([
     id: 'actuator-1',
     sector: 'ot',
     kind: 'actuator',
-    axis: 'x',
     label: 'Pistón 1',
     name: 'Actuador neumático 1 · horizontal',
     role: 'Movimiento de la celda',
@@ -119,7 +118,7 @@ export const EQUIPMENT = Object.freeze([
     source: 'Gemelo actual; PDF §6.3',
     facts: ['Tag lógico piston1_act', 'Geometría representativa'],
     ports: [],
-    layout: { x: -9.9, z: 2.3 },
+    layout: { x: -9.2, z: 0.0 },
   },
   {
     id: 'actuator-2',
@@ -149,7 +148,7 @@ export const EQUIPMENT = Object.freeze([
     source: 'Gemelo actual; PDF §6.3',
     facts: ['Tag lógico piston3_act', 'Geometría representativa'],
     ports: [],
-    layout: { x: -9.2, z: -0.6 },
+    layout: { x: -9.2, z: 2.1 },
   },
   {
     id: 'router-ot',

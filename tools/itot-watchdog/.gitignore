@@ -1,0 +1,8 @@
+config.json
+*.log
+*.sqlite3
+incidents.jsonl
+*.pid
+__pycache__/
+*.pyc
+.tmp/
