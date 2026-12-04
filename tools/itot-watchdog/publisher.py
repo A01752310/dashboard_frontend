@@ -46,7 +46,9 @@ def _open_incidents(store: Any) -> list[dict[str, Any]]:
             "first_seen": row.get("first_seen"),
             "last_seen": row.get("last_seen"),
             "count": row.get("count", 0),
-            "evidence": row.get("evidence") or {},
+            # La evidencia detallada (rutas, errores internos) se queda en el
+            # host. El dashboard solo necesita metadatos para la vista de salud.
+            "evidence": {},
         })
     return incidents
 
