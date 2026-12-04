@@ -64,37 +64,38 @@ export function buildCisco1841(group, box, materials) {
   };
 
   // --- Posterior: alimentacion, consola, USB, CF, FE y bahias -------------
-  const swX = xRear(21);
+  const swX = xRear(277);
   put([0.075, 0.055, 0.010], [swX, YC + 0.030, RZ - 0.005], M.dark, 'deco-switch');
   put([0.028, 0.038, 0.006], [swX, YC + 0.030, RZ - 0.012], M.black, 'deco-switch-rocker');
 
-  const acX = xRear(48);
+  const acX = xRear(319);
   put([0.150, 0.110, 0.012], [acX, YC - 0.005, RZ - 0.006], M.dark, 'deco-ac');
   put([0.112, 0.072, 0.006], [acX, YC - 0.005, RZ - 0.014], M.black, 'deco-ac-cavity');
 
-  jackRear('deco-console', xRear(80), yJ, 0.066, 0.043);
-  jackRear('deco-aux', xRear(96), yJ, 0.066, 0.043);
+  jackRear('deco-console', xRear(151), yJ + 0.039, 0.066, 0.043);
+  jackRear('deco-aux', xRear(151), yJ - 0.039, 0.066, 0.043);
 
   const usbX = xRear(113.5);
   put([0.060, 0.034, 0.008], [usbX, yJ, RZ - 0.004], M.dark, 'deco-usb');
   put([0.040, 0.020, 0.004], [usbX, yJ, RZ - 0.010], M.black, 'deco-usb-port');
 
   // CompactFlash: ranura fina.
-  put([0.176, 0.030, 0.006], [xRear(141), YC - 0.045, RZ - 0.003], M.black, 'deco-cf');
+  put([0.176, 0.030, 0.006], [xRear(46), YC - 0.045, RZ - 0.003], M.black, 'deco-cf');
 
-  // Dos Fast Ethernet integrados: fa00 (izquierda del dibujo) y fa01.
+  // Cotejo figura 2 de Cisco OL-8719-01: columna FE 0/1 arriba de FE 0/0.
   const ports = {
-    fa00: jackRear('jack-fa00', xRear(171), yJ, 0.066, 0.043),
-    fa01: jackRear('jack-fa01', xRear(187), yJ, 0.066, 0.043),
+    fa00: jackRear('jack-fa00', xRear(137), yJ - 0.039, 0.060, 0.043),
+    fa01: jackRear('jack-fa01', xRear(137), yJ + 0.039, 0.060, 0.043),
   };
 
   // Bahias WIC/HWIC con tapa ciega neutra (sin tarjetas acreditadas).
-  [233, 305].forEach((u, i) => {
+  [48, 205].forEach((u, i) => {
     const bx = xRear(u);
-    put([0.363, 0.132, 0.008], [bx, YC, RZ - 0.004], M.dark, 'deco-bay-' + (i + 1));
-    put([0.347, 0.116, 0.004], [bx, YC, RZ - 0.009], M.black, 'deco-bay-cover-' + (i + 1));
-    put([0.012, 0.012, 0.004], [bx - 0.166, YC + 0.056, RZ - 0.012], M.metal, 'deco-bay-screw-' + i + 'a');
-    put([0.012, 0.012, 0.004], [bx + 0.166, YC + 0.056, RZ - 0.012], M.metal, 'deco-bay-screw-' + i + 'b');
+    const bayY = YC + 0.027;
+    put([0.363, 0.132, 0.008], [bx, bayY, RZ - 0.004], M.dark, 'deco-bay-' + (i + 1));
+    put([0.347, 0.116, 0.004], [bx, bayY, RZ - 0.009], M.black, 'deco-bay-cover-' + (i + 1));
+    put([0.012, 0.012, 0.004], [bx - 0.166, bayY + 0.056, RZ - 0.012], M.metal, 'deco-bay-screw-' + i + 'a');
+    put([0.012, 0.012, 0.004], [bx + 0.166, bayY + 0.056, RZ - 0.012], M.metal, 'deco-bay-screw-' + i + 'b');
   });
 
   // --- Puntos logicos tunnel0 / tunnel10 (sobre el chasis, no son bocas) ---
