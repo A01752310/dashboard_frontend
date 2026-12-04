@@ -1253,7 +1253,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
             ? 'Mostrar u ocultar los nombres de los 20 equipos'
             : 'Mostrar u ocultar los nombres de esta bahía'
         }
-        onClick={() => setNamesOverride(!namesActive)}
+        onClick={() =>
+          focus === 'all' ? setNamesOverride(namesActive ? null : true) : setNamesOverride(!namesActive)
+        }
         style={toggleStyle}
       >
         Nombres de equipos
