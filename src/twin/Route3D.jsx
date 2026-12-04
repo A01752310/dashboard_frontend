@@ -631,7 +631,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     const placeLabels = (width, height) => {
       if (!width || !height) return;
       const mode = focusRef.current || 'all';
-      const namesOn = namesRef.current === null ? mode !== 'all' : namesRef.current;
+      // En foco de bahía el rótulo de cada equipo es primario y siempre visible.
+      // El botón solo gobierna la vista general, donde los nombres están ocultos
+      // por defecto para no tapar el recorrido activo.
+      const namesOn = mode === 'all' ? namesRef.current === true : true;
       camera.updateMatrixWorld();
       scene.updateMatrixWorld(true);
       const perTerrace = new Map();
@@ -1177,8 +1180,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
     return cleanup;
   }, []);
 
-  const autoNames = focus !== 'all';
-  const namesActive = namesOverride === null ? autoNames : namesOverride;
+  // El foco de una bahía siempre rotula sus equipos; el botón solo abre y
+  // cierra los 20 nombres en la vista general.
+  const namesActive = focus === 'all' ? namesOverride === true : true;
 
   return (
     <div style={{ position: 'absolute', inset: 0 }} data-twin-route-3d="1">
@@ -1244,7 +1248,9 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         type="button"
         data-testid="route-toggle-names"
         aria-pressed={namesActive}
-        onClick={() => setNamesOverride(!namesActive)}
+        onClick={() =>
+          focus === 'all' ? setNamesOverride(namesActive ? null : true) : setNamesOverride(null)
+        }
         style={toggleStyle}
       >
         Nombres de equipos
