@@ -534,6 +534,10 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
   useEffect(() => {
     focusRef.current = focus;
     apiRef.current?.applyFocus(focus);
+    // La preferencia de nombres no cruza de una bahía a otra: al cambiar de
+    // foco se vuelve al comportamiento automático (visibles en foco, ocultos
+    // en la vista general).
+    setNamesOverride(null);
   }, [focus]);
   useEffect(() => { namesRef.current = namesOverride; }, [namesOverride]);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
