@@ -938,7 +938,7 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         scene.add(built.group);
 
         // Puertos del modelo local → mundo, con la misma matriz (y giro) del
-        // chasis. Así el cable y el marcador quedan en la boca real.
+        // chasis. Así el cable cae en la boca real.
         const ports = built.group.userData.ports;
         if (ports) {
           built.group.updateMatrixWorld(true);
@@ -1248,10 +1248,14 @@ export default function Route3D({ view, stepIndex = 0, selectedId = null, focus 
         type="button"
         data-testid="route-toggle-names"
         aria-pressed={namesActive}
-        onClick={() =>
-          focus === 'all' ? setNamesOverride(namesActive ? null : true) : setNamesOverride(null)
+        disabled={focus !== 'all'}
+        title={
+          focus === 'all'
+            ? 'Mostrar u ocultar los nombres de los 20 equipos'
+            : 'En el foco de una bahía los nombres están siempre visibles; vuelve a Vista general para mostrarlos todos'
         }
-        style={toggleStyle}
+        onClick={() => setNamesOverride(namesActive ? null : true)}
+        style={focus === 'all' ? toggleStyle : { ...toggleStyle, opacity: 0.55, cursor: 'default' }}
       >
         Nombres de equipos
       </button>
